@@ -122,7 +122,7 @@ Run `npm start` and `npm run dev` in separate terminals. Open port 5173 in your 
 1. Put the project contents in your repository root. Include the lockfile and dotfiles. Keep `.env` and local backups private.
 2. Import the repo into [Vercel](https://vercel.com/new). Choose Vite with `npm run build` and `dist` as the output directory. Obtain the production website origin.
 3. In [Render](https://dashboard.render.com/) use a Blueprint from `render.yaml`, or create one Node web service with `npm ci --omit=dev` and `npm start`. Set `PORT=8356`, supply the environment values above, use the internal database URL and set APP_URL to the Vercel origin. Use one bot process per Discord application. The included free plan settings are for development. Use an always-on service and persistent database with backups for continuous support.
-4. Replace `https://YOUR-SERVICE.onrender.com` in `vercel.json` with the real Render HTTPS origin. Preserve the `/api/:path*` rewrite. Do not append `:8356` to the public domain. Deploy Vercel after this change.
+4. Confirm the destination in `vercel.json` matches the Render HTTPS web-service origin. Preserve the `/api/:path*` rewrite. Do not append `:8356` to the public domain. Deploy Vercel after this change.
 5. Register `https://YOUR-VERCEL-DOMAIN/api/callback` in Discord OAuth2. The Vercel origin, APP_URL and Discord redirect must agree. Verify `/api/health` and Discord sign-in. Stop the development bot or give it a separate application before starting production.
 
 ## Logs, privacy and testing
