@@ -1,0 +1,29 @@
+services:
+  - type: web
+    name: ticketly-api
+    runtime: node
+    plan: free
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: PORT
+        value: "8356"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: ticketly-db
+          property: connectionString
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: APP_URL
+        sync: false
+      - key: DISCORD_CLIENT_ID
+        sync: false
+      - key: DISCORD_CLIENT_SECRET
+        sync: false
+      - key: DISCORD_BOT_TOKEN
+        sync: false
+databases:
+  - name: ticketly-db
+    plan: free
+    ipAllowList: []
