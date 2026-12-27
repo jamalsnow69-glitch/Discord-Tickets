@@ -1,22 +1,81 @@
+
+/* =========================================================
+   TICKETS — PROFESSIONAL SUPPORT WORKSPACE
+   ========================================================= */
+
+.ticket-workspace,
+.ticket-thread {
+  --tk-bg: #101014;
+  --tk-panel: #15151b;
+  --tk-raised: #1b1b23;
+  --tk-hover: #22222b;
+  --tk-border: #292932;
+  --tk-border-hover: #393943;
+
+  --tk-text: #eeedf3;
+  --tk-muted: #92919e;
+  --tk-subtle: #696875;
+
+  --tk-accent: #a78bfa;
+  --tk-accent-hover: #b79fff;
+  --tk-accent-soft: #a78bfa14;
+
+  --tk-green: #56c99b;
+  --tk-red: #ed7c85;
+  --tk-yellow: #e7b76b;
+
+  font-family: 'Inter Variable', Inter, sans-serif;
+  color: var(--tk-text);
+  background: var(--tk-bg);
+  -webkit-font-smoothing: antialiased;
+}
+
+.ticket-workspace *,
+.ticket-thread * {
+  box-sizing: border-box;
+}
+
+/* =========================================================
+   SUPPORT ACCESS
+   ========================================================= */
+
 .ticket-access {
-  padding: 24px;
+  width: 100%;
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 32px;
 }
 
 .support-grid {
   display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
   gap: 14px;
-  margin-top: 24px;
+  margin-top: 28px;
 }
 
 .support-card {
   display: flex;
   align-items: center;
-  gap: 16px;
-  padding: 18px;
-  border: 1px solid #303038;
-  border-radius: 12px;
-  background: #18181d;
-  color: #f4f4f5;
+  gap: 15px;
+  min-width: 0;
+  padding: 19px;
+
+  background: var(--tk-panel);
+  border: 1px solid var(--tk-border);
+  border-radius: 11px;
+
+  color: var(--tk-text);
+
+  transition:
+    background 160ms ease,
+    border-color 160ms ease,
+    transform 160ms ease;
+}
+
+.support-card:hover {
+  background: var(--tk-raised);
+  border-color: var(--tk-border-hover);
+  transform: translateY(-2px);
 }
 
 .support-avatar,
@@ -24,18 +83,21 @@
   display: grid;
   place-items: center;
   flex-shrink: 0;
-  background: #303039;
-  border-radius: 12px;
   overflow: hidden;
+
+  background: #292832;
+  color: #c9b9ff;
 }
 
 .support-avatar {
-  width: 48px;
-  height: 48px;
+  width: 46px;
+  height: 46px;
+  border-radius: 10px;
 }
 
 .support-avatar img,
 .message-avatar img {
+  display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
@@ -43,216 +105,591 @@
 
 .support-info {
   flex: 1;
+  min-width: 0;
 }
 
-.support-info h3,
-.support-info p {
-  margin: 4px 0;
+.support-info h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
 }
 
 .support-info p {
-  color: #92929f;
+  margin: 5px 0 0;
+  color: var(--tk-muted);
+  font-size: 12px;
+  line-height: 1.5;
 }
+
+/* =========================================================
+   BUTTONS
+   ========================================================= */
 
 .ticket-button {
-  background: #5865f2;
-  color: white;
-  border: none;
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+
+  min-height: 36px;
+  padding: 9px 14px;
+
+  border: 1px solid #9879eb;
   border-radius: 7px;
-  padding: 10px 16px;
-  cursor: pointer;
+
+  background: #8665dc;
+  color: white;
+
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 620;
+
   text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+
+  transition:
+    background 150ms ease,
+    border-color 150ms ease,
+    transform 150ms ease;
 }
 
-.ticket-button:hover {
-  background: #4752c4;
+.ticket-button:hover:not(:disabled) {
+  background: #9676ed;
+  border-color: #ad94f7;
+}
+
+.ticket-button:active:not(:disabled) {
+  transform: translateY(1px);
 }
 
 .ticket-button:disabled {
-  opacity: .45;
+  opacity: 0.4;
   cursor: not-allowed;
 }
 
 .ticket-button.danger {
-  background: #c63b45;
+  background: #3b2026;
+  border-color: #61333c;
+  color: #f18b94;
 }
+
+.ticket-button.danger:hover:not(:disabled) {
+  background: #51272f;
+  border-color: #79434d;
+}
+
+/* =========================================================
+   MAIN WORKSPACE
+   ========================================================= */
 
 .ticket-workspace {
   display: flex;
+  width: 100%;
   height: 100dvh;
-  background: #111115;
-  color: #f4f4f5;
+  min-height: 0;
+  overflow: hidden;
 }
 
+/* =========================================================
+   SIDEBAR
+   ========================================================= */
+
 .ticket-sidebar {
-  width: 280px;
+  display: flex;
+  flex-direction: column;
   flex-shrink: 0;
-  padding: 18px;
-  background: #18181d;
-  border-right: 1px solid #303038;
+
+  width: 255px;
+  height: 100%;
+  padding: 19px 13px;
+
+  background: #141419;
+  border-right: 1px solid var(--tk-border);
+
   overflow-y: auto;
+  overscroll-behavior: contain;
+
+  scrollbar-width: thin;
+  scrollbar-color: #383741 transparent;
+}
+
+.ticket-sidebar::-webkit-scrollbar,
+.thread-messages::-webkit-scrollbar {
+  width: 5px;
+}
+
+.ticket-sidebar::-webkit-scrollbar-thumb,
+.thread-messages::-webkit-scrollbar-thumb {
+  background: #393843;
+  border-radius: 10px;
 }
 
 .ticket-sidebar-heading {
-  font-size: 11px;
+  margin: 23px 10px 10px;
+
+  color: var(--tk-subtle);
+  font-size: 10px;
   font-weight: 700;
-  color: #92929f;
-  margin: 25px 0 12px;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
 }
+
+.ticket-sidebar-heading:first-child {
+  margin-top: 5px;
+}
+
+/* Ticket navigation items */
 
 .ticket-list-item {
+  position: relative;
+
   display: flex;
   flex-direction: column;
-  text-align: left;
+  gap: 5px;
+
   width: 100%;
-  gap: 6px;
-  padding: 12px;
-  border: none;
+  min-height: 62px;
+  padding: 11px 12px;
+
+  border: 1px solid transparent;
   border-radius: 8px;
+
   background: transparent;
-  color: #dddde5;
+  color: var(--tk-text);
+
+  text-align: left;
   cursor: pointer;
+
+  transition:
+    background 150ms ease,
+    border-color 150ms ease;
 }
 
-.ticket-list-item:hover,
+.ticket-list-item:hover {
+  background: var(--tk-hover);
+}
+
 .ticket-list-item.selected {
-  background: #303039;
+  background: #282333;
+  border-color: #413451;
 }
 
-.ticket-list-item span,
-.ticket-list-item small {
-  color: #92929f;
+.ticket-list-item.selected::before {
+  content: '';
+  position: absolute;
+  left: -1px;
+  top: 12px;
+  bottom: 12px;
+
+  width: 2px;
+  border-radius: 3px;
+
+  background: var(--tk-accent);
 }
+
+.ticket-list-item span {
+  overflow: hidden;
+  color: #e9e7f0;
+  font-size: 12px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ticket-list-item small {
+  overflow: hidden;
+  color: var(--tk-muted);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* =========================================================
+   CONTENT AREA
+   ========================================================= */
 
 .ticket-content {
   flex: 1;
   min-width: 0;
+  height: 100%;
   overflow: hidden;
+  background: var(--tk-bg);
 }
 
 .ticket-thread {
   display: flex;
   flex-direction: column;
+
+  width: 100%;
   height: 100dvh;
-  background: #111115;
-  color: #f4f4f5;
+  min-width: 0;
+  overflow: hidden;
 }
 
 .ticket-thread.embedded {
   height: 100%;
 }
 
+/* =========================================================
+   THREAD HEADER
+   ========================================================= */
+
 .thread-header {
+  position: relative;
+  z-index: 1;
+
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 18px;
-  border-bottom: 1px solid #303038;
+  gap: 20px;
+
+  min-height: 76px;
+  padding: 14px 25px;
+
+  background: #141419;
+  border-bottom: 1px solid var(--tk-border);
 }
 
 .thread-header h2 {
-  margin: 0 0 6px;
-  font-size: 17px;
+  margin: 0;
+  color: var(--tk-text);
+
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.025em;
 }
 
 .thread-header span {
-  color: #92929f;
-  font-size: 13px;
+  display: block;
+  margin-top: 5px;
+
+  color: var(--tk-muted);
+  font-size: 11px;
 }
 
 .thread-actions {
   display: flex;
+  align-items: center;
+  justify-content: flex-end;
   gap: 8px;
+  flex-wrap: wrap;
 }
+
+/* =========================================================
+   MESSAGES
+   ========================================================= */
 
 .thread-messages {
   flex: 1;
+  min-height: 0;
+
   overflow-y: auto;
-  padding: 24px;
+  overscroll-behavior: contain;
+
+  padding: 25px clamp(20px, 4vw, 56px);
+
+  scrollbar-width: thin;
+  scrollbar-color: #393843 transparent;
 }
 
 .thread-message {
   display: flex;
-  gap: 12px;
-  padding: 12px 0;
+  align-items: flex-start;
+  gap: 13px;
+
+  min-width: 0;
+  padding: 15px 0;
+}
+
+.thread-message + .thread-message {
+  border-top: 1px solid #ffffff06;
 }
 
 .message-avatar {
-  width: 40px;
-  height: 40px;
+  width: 36px;
+  height: 36px;
   border-radius: 50%;
+  border: 1px solid #ffffff0d;
 }
 
 .message-body {
+  flex: 1;
   min-width: 0;
+  padding-top: 1px;
 }
 
 .message-heading {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 9px;
+}
+
+.message-heading strong {
+  color: #ecebf2;
+  font-size: 12px;
+  font-weight: 650;
 }
 
 .message-heading time {
-  font-size: 11px;
-  color: #92929f;
+  color: var(--tk-subtle);
+  font-size: 10px;
 }
 
 .message-text {
-  margin-top: 5px;
+  margin-top: 7px;
+
+  color: #c7c5d0;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.75;
+
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  line-height: 1.5;
 }
+
+/* =========================================================
+   COMPOSER
+   ========================================================= */
 
 .thread-composer {
   display: flex;
+  align-items: center;
   gap: 10px;
-  padding: 18px;
-  border-top: 1px solid #303038;
+
+  padding: 16px 25px;
+
+  background: #141419;
+  border-top: 1px solid var(--tk-border);
 }
 
 .thread-composer input {
   flex: 1;
   min-width: 0;
-  padding: 14px;
-  background: #24242c;
-  color: white;
-  border: 1px solid #363640;
+  height: 43px;
+
+  padding: 0 14px;
+
+  border: 1px solid #30303a;
   border-radius: 8px;
+
+  background: #1c1c23;
+  color: var(--tk-text);
+
+  font-family: inherit;
+  font-size: 12px;
+
+  outline: none;
+
+  transition:
+    border-color 150ms ease,
+    background 150ms ease,
+    box-shadow 150ms ease;
 }
 
+.thread-composer input::placeholder {
+  color: #777582;
+}
+
+.thread-composer input:hover {
+  border-color: #41404d;
+}
+
+.thread-composer input:focus {
+  border-color: #8064c9;
+  background: #202027;
+  box-shadow: 0 0 0 3px #a78bfa12;
+}
+
+.thread-composer .ticket-button {
+  min-width: 85px;
+  height: 42px;
+}
+
+/* =========================================================
+   EMPTY AND ERROR STATES
+   ========================================================= */
+
 .ticket-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+
+  min-height: 240px;
   padding: 40px 20px;
+
+  color: var(--tk-muted);
+  font-size: 13px;
   text-align: center;
-  color: #92929f;
 }
 
 .ticket-error {
-  color: #ff737e;
-  padding: 12px;
+  margin: 12px;
+  padding: 13px 15px;
+
+  border: 1px solid #67343c;
+  border-radius: 8px;
+
+  background: #351d23;
+  color: #f28d96;
+
+  font-size: 12px;
+  line-height: 1.5;
 }
 
 .thread-closed {
-  padding: 20px;
+  padding: 18px 24px;
+
+  border-top: 1px solid var(--tk-border);
+  background: #17171d;
+
+  color: var(--tk-muted);
+  font-size: 12px;
   text-align: center;
-  color: #92929f;
-  border-top: 1px solid #303038;
 }
 
-@media (max-width: 700px) {
+/* =========================================================
+   FOCUS STATES
+   ========================================================= */
+
+.ticket-workspace button:focus-visible,
+.ticket-thread button:focus-visible,
+.ticket-thread input:focus-visible,
+.ticket-access a:focus-visible {
+  outline: 2px solid var(--tk-accent);
+  outline-offset: 3px;
+}
+
+/* =========================================================
+   RESPONSIVE
+   ========================================================= */
+
+@media (max-width: 900px) {
   .ticket-sidebar {
-    width: 145px;
-    padding: 10px;
+    width: 220px;
   }
 
   .thread-header {
-    flex-wrap: wrap;
+    padding-inline: 19px;
   }
 
   .thread-messages {
+    padding-inline: 25px;
+  }
+
+  .thread-composer {
+    padding-inline: 19px;
+  }
+}
+
+@media (max-width: 650px) {
+  .ticket-access {
+    padding: 20px 15px;
+  }
+
+  .support-grid {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .ticket-sidebar {
+    width: 175px;
+    padding: 13px 9px;
+  }
+
+  .ticket-sidebar-heading {
+    margin-top: 17px;
+  }
+
+  .thread-header {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 12px;
+    padding: 15px;
+  }
+
+  .thread-actions {
+    justify-content: flex-start;
+    width: 100%;
+  }
+
+  .thread-messages {
+    padding: 12px 15px;
+  }
+
+  .thread-message {
+    gap: 10px;
+    padding: 13px 0;
+  }
+
+  .message-avatar {
+    width: 31px;
+    height: 31px;
+  }
+
+  .message-text {
+    font-size: 12px;
+  }
+
+  .thread-composer {
+    gap: 8px;
     padding: 12px;
+  }
+
+  .thread-composer input {
+    height: 40px;
+  }
+
+  .thread-composer .ticket-button {
+    min-width: 65px;
+    padding-inline: 10px;
+  }
+}
+
+@media (max-width: 420px) {
+  .ticket-sidebar {
+    width: 145px;
+    padding-inline: 7px;
+  }
+
+  .ticket-list-item {
+    padding: 10px 8px;
+  }
+
+  .ticket-list-item span {
+    font-size: 11px;
+  }
+
+  .ticket-list-item small {
+    font-size: 10px;
+  }
+
+  .thread-header h2 {
+    font-size: 14px;
+  }
+
+  .thread-actions {
+    gap: 5px;
+  }
+
+  .thread-actions .ticket-button {
+    padding: 8px 9px;
+    font-size: 11px;
+  }
+}
+
+/* =========================================================
+   REDUCED MOTION
+   ========================================================= */
+
+@media (prefers-reduced-motion: reduce) {
+  .ticket-workspace *,
+  .ticket-thread * {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
   }
 }

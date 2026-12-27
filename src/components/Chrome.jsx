@@ -161,14 +161,9 @@ export function Sidebar({
       <div className="bottom">
         <div className="statusline">
           <span className="signal">
-            <i className={online ? 'green' : ''} />
           </span>
 
-          {online
-            ? 'Bot online'
-            : online === false
-              ? 'Bot offline'
-              : 'Connecting...'}
+          
         </div>
 
         {user ? (
