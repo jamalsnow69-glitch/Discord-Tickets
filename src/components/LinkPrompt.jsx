@@ -7,7 +7,6 @@ export default function LinkPrompt({ me, refresh }) {
   const [hidden, hide] = useState('')
   const [now, tick] = useState(Date.now)
   const [copied, copy] = useState('')
-  const [offline, fail] = useState(false)
   const dialog = useRef(null)
   const latest = useRef()
   latest.current = { me, refresh }
@@ -30,7 +29,6 @@ export default function LinkPrompt({ me, refresh }) {
           location.reload()
           return
         }
-        fail(false)
         const time = Date.now()
         tick(time)
         set(data.id ? { ...data, until: time + data.remaining } : null)
@@ -39,7 +37,6 @@ export default function LinkPrompt({ me, refresh }) {
         }
       } catch {
         if (live) {
-          fail(true)
           set(null)
         }
       } finally {
@@ -73,12 +70,6 @@ export default function LinkPrompt({ me, refresh }) {
   useEffect(() => {
     if (visible && dialog.current && !dialog.current.open) dialog.current.showModal()
   }, [visible, link?.id])
-  if (offline)
-    return (
-      <div className="linkNotice" role="status">
-        Reconnecting to Ticketly…
-      </div>
-    )
   if (!link || !seconds || link.user !== uid) return null
   if (link.linked)
     return hidden === link.id + 'done' ? null : (

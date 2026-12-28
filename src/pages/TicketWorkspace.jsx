@@ -23,38 +23,36 @@ export default function TicketWorkspace({ serverId }) {
   useEffect(() => {
     refresh()
 
-    const timer = setInterval(refresh, 5000)
+    const timer = setInterval(() => !document.hidden && refresh(), 15000)
     return () => clearInterval(timer)
   }, [refresh])
 
   return (
     <div className="ticket-workspace">
-      <aside className="ticket-sidebar">
-        <a href="/#tickets">← All servers</a>
+      <div className="ticket-sidebar" role="navigation" aria-label="Open tickets">
+        <a href="/tickets">← All servers</a>
 
         <h2>{server?.name || 'Support workspace'}</h2>
 
-        <div className="ticket-sidebar-heading">
-          OPEN TICKETS · {tickets.length}
-        </div>
+        <div className="ticket-sidebar-heading">Open tickets · {tickets.length}</div>
 
         {error && <p className="ticket-error">{error}</p>}
 
-        {tickets.map(ticket => (
+        {tickets.map((ticket) => (
           <button
             key={ticket.id}
-            className={
-              'ticket-list-item ' +
-              (selected === ticket.id ? 'selected' : '')
-            }
+            aria-current={selected === ticket.id ? 'true' : undefined}
+            className={'ticket-list-item ' + (selected === ticket.id ? 'selected' : '')}
             onClick={() => setSelected(ticket.id)}
           >
-            <strong>#{ticket.id} — {ticket.subject}</strong>
+            <strong>
+              #{ticket.id} — {ticket.subject}
+            </strong>
             <span>{ticket.name}</span>
             <small>{ticket.status}</small>
           </button>
         ))}
-      </aside>
+      </div>
 
       <section className="ticket-content">
         {selected ? (
@@ -68,7 +66,7 @@ export default function TicketWorkspace({ serverId }) {
         ) : (
           <div className="ticket-empty">
             <h2>Select a ticket</h2>
-            <p>Choose a conversation from the sidebar.</p>
+            <p>Choose a conversation from the ticket list.</p>
           </div>
         )}
       </section>

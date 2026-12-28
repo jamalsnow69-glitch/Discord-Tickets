@@ -7,11 +7,8 @@ import {
   ChevronRight,
   Link2,
   Terminal,
-  RefreshCw,
-  Activity,
 } from 'lucide-react'
 import { Copy } from '../components/Chrome'
-import { api, errorText } from '../api'
 import { Modal } from '../components/Widgets'
 
 const guides = [
@@ -45,7 +42,7 @@ const guides = [
       ],
       [
         'Choose the two roles',
-        'The usage role can press the button and submit a request. The support role can read, reply to, claim and close the resulting tickets. Managers retain access.',
+        'The usage role can press the button and submit a request. The support role can read, reply to, claim and close the resulting tickets. Managers who need to handle tickets also need the support role.',
       ],
       [
         'Publish',
@@ -64,7 +61,7 @@ const guides = [
     [
       [
         'Members',
-        'Members can view, reply to and close their own tickets. The usage role alone never gives access to another member’s conversation.',
+        'Members can view and reply to their own tickets. Support staff can close them. The usage role alone never gives access to another member’s conversation.',
       ],
       [
         'Support',
@@ -82,6 +79,8 @@ const guides = [
   ],
 ]
 const commands = [
+  ['rank', '', 'Check your message XP and level with Plus or Premium.', 'Member'],
+  ['leaderboard', '', 'Show the top ten scores if enabled with Premium.', 'Member'],
   ['get-key', '', 'Show a private eight-digit code on the signed-in website.', 'Manager'],
   ['link-bot', 'key', 'Use the code in the same server within five minutes.', 'Manager'],
   ['panel', 'channel support_role usage_role', 'Publish a ticket button in a text channel.', 'Manager'],
@@ -90,9 +89,17 @@ const commands = [
   ['thread', 'id', 'Read the latest part of a ticket conversation.', 'Participant'],
   ['reply', 'id message', 'Reply to an active ticket.', 'Participant'],
   ['claim', 'id', 'Assign an unclaimed ticket to yourself.', 'Support'],
-  ['close', 'id', 'Close a ticket and keep its history.', 'Participant'],
+  ['close', 'id', 'Close a ticket and keep its history.', 'Support'],
 ]
 const faq = [
+  [
+    'How do I use a discount code?',
+    'Open Subscriptions and select a linked server you manage. Choose a plan, apply your code and open Features. Each feature is off until you enable and save it.',
+  ],
+  [
+    'Why are some features disabled?',
+    'Some rules need additional Discord intents. Ask the host to enable the intent indicated under that rule. Leaderboards and level announcements need Message XP.',
+  ],
   [
     'Where is my link code?',
     'Use the same Discord account in Ticketly and Discord. Bring the website tab to the foreground. Select Show server code if you hid the dialog. Run /get-key again if the code expired or the bot restarted. Only the latest code for your account is valid.',
@@ -259,7 +266,7 @@ export function Documentation() {
 }
 
 const endpoints = [
-  ['GET', '/health', 'Public', 'Database availability and bot readiness.'],
+  ['GET', '/uptime', 'Public', 'Elapsed time for this Ticketly worker in seconds.'],
   [
     'GET',
     '/login',
@@ -276,7 +283,7 @@ const endpoints = [
     'GET',
     '/me',
     'Session',
-    'Your Discord profile, server memberships and installation status. Signed-out visitors receive a null user.',
+    'Your Discord profile, memberships and linked servers. Signed-out visitors receive a null user.',
   ],
   ['GET', '/account', 'Member', 'Your last 50 private account events.'],
   ['POST', '/logout', 'Member', 'End this browser session.', {}],
@@ -292,6 +299,43 @@ const endpoints = [
     'Member',
     'Visible tickets, access flags and, for managers, the 500 latest events.',
   ],
+  [
+    'GET',
+    '/g/:guild/subscription',
+    'Manager',
+    'Read the current plan, expiry, feature settings and revision.',
+  ],
+  [
+    'POST',
+    '/g/:guild/subscription/redeem',
+    'Manager',
+    'Redeem a code for this server. Keep real codes private.',
+    { plan: 'Plus', code: 'YOUR_CODE' },
+  ],
+  [
+    'POST',
+    '/g/:guild/subscription/features',
+    'Manager',
+    'Replace all enabled modules using the current revision. Omitted modules are disabled.',
+    { revision: 1, settings: { leveling: { enabled: true } } },
+  ],
+  ['GET', '/g/:guild/tools/:id/transcript', 'Support', 'Download the conversation without staff notes.'],
+  ['GET', '/g/:guild/tools/:id/notes', 'Support', 'List the latest private staff notes.'],
+  [
+    'POST',
+    '/g/:guild/tools/:id/notes',
+    'Support',
+    'Add a private note.',
+    { text: 'Follow up tomorrow.' },
+  ],
+  [
+    'POST',
+    '/g/:guild/tools/:id/priority',
+    'Support',
+    'Change the priority of an open ticket.',
+    { urgent: true },
+  ],
+  ['POST', '/g/:guild/tools/:id/reopen', 'Support', 'Move a closed ticket back into the queue.', {}],
   ['GET', '/g/:guild/messages/:id', 'Participant', 'Read a conversation you own or support.'],
   [
     'POST',
@@ -302,7 +346,7 @@ const endpoints = [
   ],
   ['POST', '/g/:guild/reply', 'Participant', 'Reply to a ticket.', { id: 42, text: 'I can help.' }],
   ['POST', '/g/:guild/claim', 'Support', 'Claim an unassigned ticket you support.', { id: 42 }],
-  ['POST', '/g/:guild/close', 'Participant', 'Lock the ticket and retain its history.', { id: 42 }],
+  ['POST', '/g/:guild/close', 'Support', 'Lock the ticket and retain its history.', { id: 42 }],
   [
     'GET',
     '/g/:guild/events',
@@ -348,20 +392,8 @@ const endpoints = [
   ],
 ]
 export function ApiInformation() {
-  const [health, set] = useState(null),
-    [filter, select] = useState(''),
-    [q, search] = useState('')
-  async function ping() {
-    set(null)
-    try {
-      set(await api('/health'))
-    } catch (e) {
-      set({ error: errorText(e) })
-    }
-  }
-  useEffect(() => {
-    ping()
-  }, [])
+  const [filter, select] = useState('')
+  const [q, search] = useState('')
   const list = endpoints.filter(
     ([method, path, role, desc]) =>
       (!filter || method === filter) &&
@@ -369,30 +401,10 @@ export function ApiInformation() {
   )
   return (
     <>
-      <div className="between wrap">
-        <h1>API Information</h1>
-        <button disabled={!health} onClick={ping}>
-          <RefreshCw />
-          Check status
-        </button>
-      </div>
+      <h1>API Information</h1>
       <div className="apiCards">
         <section className="card inner stack">
-          <h2 className="row">
-            <Activity size={19} />
-            Service status
-          </h2>
-          <div className="row wrap">
-            {['API', 'Database', 'Discord bot'].map((item, i) => {
-              const ok = i === 2 ? health?.bot : health?.ok
-              return (
-                <span key={item} className={'badge ' + (ok ? 's3' : 's2')}>
-                  <i />
-                  {item} · {!health ? 'Checking' : ok ? 'Online' : 'Unavailable'}
-                </span>
-              )
-            })}
-          </div>
+          <h2>Base URL</h2>
           <div className="between wrap">
             <code>{location.origin}/api</code>
             <Copy value={location.origin + '/api'} />
@@ -438,7 +450,7 @@ export function ApiInformation() {
                 JSON.stringify(body, null, 2) +
                 ')\n})'
           return (
-            <details className="endpoint" key={path}>
+            <details className="endpoint" key={method + path}>
               <summary>
                 <span className={'badge ' + (method === 'GET' ? 's3' : 's1')}>{method}</span>
                 <code>/api{path}</code>
@@ -461,7 +473,7 @@ export function ApiInformation() {
         <h2>Response codes</h2>
         <p>
           400 · Check input fields. 401 · Sign in again. 403 · Check permissions. 404 · The ticket or
-          panel is unavailable. 409 · Refresh to see the latest state. 503 · Check the bot.
+          panel is unavailable. 409 · Refresh to see the latest state. 503 · Try again later.
         </p>
         <small>
           Replace :guild and :panel with their IDs and :id with a ticket number. Requests are relative to

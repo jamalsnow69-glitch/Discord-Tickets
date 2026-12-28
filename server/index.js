@@ -31,7 +31,7 @@ if (
 const pool = new pg.Pool({ connectionString: database.href, connectionTimeoutMillis: 10000 })
 pool.on('error', (err) => console.error('Database connection error', err.code))
 await pool.query(schema)
-const db = store(pool, notify)
+const db = store(pool, notify, env)
 const app = createApp({ pool, db, env, guildFor, online: () => client.isReady() })
 const port = Number(env.PORT || 8356)
 const server = app.listen(port, '0.0.0.0', () => console.log('Ticketly API on port ' + port))

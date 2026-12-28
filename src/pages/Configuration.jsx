@@ -141,7 +141,7 @@ export default function Configuration({ guild, page, updated }) {
       {control(
         'support_role',
         'Support role',
-        settings ? 'Server managers only' : 'Choose a support role',
+        'Choose a support role',
         roles.filter((r) => r.id !== guild.id),
       )}
       {control('usage_role', 'Usage role', settings ? 'All members' : 'Choose a usage role', roles)}
@@ -213,8 +213,8 @@ export default function Configuration({ guild, page, updated }) {
                 Default roles
               </h2>
               <p>
-                These roles apply to new website and /ticket requests. Each Discord panel has its own
-                roles.
+                Choose a support role to accept website and /ticket requests. Leave the usage role empty
+                to allow all members. Discord panels have separate roles.
               </p>
               {rolesForm}
             </section>

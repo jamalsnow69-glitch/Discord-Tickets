@@ -1,20 +1,9 @@
 import express from 'express'
 
-import {
-  actorFor,
-  check,
-  hasAdmin,
-  hasRole,
-  supports,
-  canReadTicket,
-  clean,
-} from './access.js'
+import { actorFor, check, hasAdmin, hasRole, supports, canReadTicket, clean } from './access.js'
 
 function publicTicket(ticket) {
-  const {
-    interaction_id,
-    ...safe
-  } = ticket
+  const { interaction_id, ...safe } = ticket
 
   return {
     ...safe,
@@ -23,9 +12,7 @@ function publicTicket(ticket) {
 
 function validateId(id) {
   check(
-    /^\d{1,10}$/.test(String(id)) &&
-    Number(id) > 0 &&
-    Number(id) < 2147483648,
+    /^\d{1,10}$/.test(String(id)) && Number(id) > 0 && Number(id) < 2147483648,
 
     'Invalid ticket ID.',
     400,
@@ -34,20 +21,12 @@ function validateId(id) {
   return Number(id)
 }
 
-export function supportRouter({
-  db,
-  guildFor,
-  online,
-}) {
+export function supportRouter({ db, guildFor, online }) {
   const router = express.Router()
 
   // Require Discord authentication for all routes.
   router.use((req, res, next) => {
-    check(
-      req.session.user,
-      'Please sign in.',
-      401,
-    )
+    check(req.session.user, 'Please sign in.', 401)
 
     next()
   })
@@ -55,57 +34,35 @@ export function supportRouter({
   async function context(req, gid) {
     const user = req.session.user
 
-    check(
-      /^\d{1,22}$/.test(gid),
-      'Invalid server ID.',
-      400,
-    )
+    check(/^\d{1,22}$/.test(gid), 'Invalid server ID.', 400)
 
-    check(
-      online(),
-      'The Discord bot is currently offline.',
-      503,
-    )
+    check(online(), 'Could not load tickets. Please try again.', 503)
 
     const guild = guildFor(gid)
 
-    check(
-      guild,
-      'Server unavailable.',
-      404,
-    )
+    check(guild, 'Server unavailable.', 404)
 
     const server = await db.enabled(gid)
 
-    check(
-      server,
-      'This server is not connected.',
-      404,
-    )
+    check(server, 'This server is not connected.', 404)
 
-    check(
-      hasAdmin(guild),
-      'The bot is missing required permissions.',
-      409,
-    )
+    check(hasAdmin(guild), 'The bot is missing required permissions.', 409)
 
     // Always verify current Discord membership and roles.
-    const member = await guild.members.fetch({
-      user: user.id,
-      force: true,
-    }).catch(e => {
-      if (e.code === 10007 || e.code === 10013) {
-        return null
-      }
+    const member = await guild.members
+      .fetch({
+        user: user.id,
+        force: true,
+      })
+      .catch((e) => {
+        if (e.code === 10007 || e.code === 10013) {
+          return null
+        }
 
-      throw e
-    })
+        throw e
+      })
 
-    check(
-      member,
-      'You are not a member of this server.',
-      403,
-    )
+    check(member, 'You are not a member of this server.', 403)
 
     return {
       guild,
@@ -167,11 +124,7 @@ export function supportRouter({
 
     const ticket = rows[0]
 
-    check(
-      canReadTicket(actor, ticket),
-      'Ticket unavailable.',
-      404,
-    )
+    check(canReadTicket(actor, ticket), 'Ticket unavailable.', 404)
 
     return ticket
   }
@@ -181,11 +134,7 @@ export function supportRouter({
   // ==================================================
 
   router.get('/servers', async (req, res) => {
-    check(
-      online(),
-      'The Discord bot is currently offline.',
-      503,
-    )
+    check(online(), 'Could not load tickets. Please try again.', 503)
 
     const groups = req.session.guilds || []
 
@@ -194,33 +143,20 @@ export function supportRouter({
        WHERE active
        AND id=ANY($1::text[])`,
 
-      groups.map(g => g.id),
+      groups.map((g) => g.id),
     )
 
     const servers = []
 
     for (const entry of connected) {
       try {
-        const {
-          guild,
-          actor,
-          server,
-        } = await context(req, entry.id)
+        const { guild, actor, server } = await context(req, entry.id)
 
-        if (
-          !await staffAccess(
-            entry.id,
-            actor,
-            server,
-          )
-        ) {
+        if (!(await staffAccess(entry.id, actor, server))) {
           continue
         }
 
-        const tickets = await openTickets(
-          entry.id,
-          actor,
-        )
+        const tickets = await openTickets(entry.id, actor)
 
         servers.push({
           id: guild.id,
@@ -232,9 +168,7 @@ export function supportRouter({
           openTickets: tickets.length,
         })
       } catch (e) {
-        if (
-          [403, 404, 409].includes(e.publicStatus)
-        ) {
+        if ([403, 404, 409].includes(e.publicStatus)) {
           continue
         }
 
@@ -254,17 +188,9 @@ export function supportRouter({
   router.get('/:gid/tickets', async (req, res) => {
     const { gid } = req.params
 
-    const {
-      guild,
-      actor,
-      server,
-    } = await context(req, gid)
+    const { guild, actor, server } = await context(req, gid)
 
-    check(
-      await staffAccess(gid, actor, server),
-      'You do not have a support role in this server.',
-      403,
-    )
+    check(await staffAccess(gid, actor, server), 'You do not have a support role in this server.', 403)
 
     res.json({
       server: {
@@ -281,104 +207,58 @@ export function supportRouter({
   // INDIVIDUAL CHATROOM
   // ==================================================
 
-  router.get(
-    '/:gid/thread/:id',
-    async (req, res) => {
-      const { gid, id } = req.params
+  router.get('/:gid/thread/:id', async (req, res) => {
+    const { gid, id } = req.params
 
-      const { actor } = await context(req, gid)
+    const { actor } = await context(req, gid)
 
-      const ticket = await getTicket(
-        gid,
-        id,
-        actor,
-      )
+    const ticket = await getTicket(gid, id, actor)
 
-      const messages = await db.messages(
-        gid,
-        actor,
-        ticket.id,
-      )
+    const messages = await db.messages(gid, actor, ticket.id)
 
-      res.json({
-        ticket: publicTicket(ticket),
+    res.json({
+      ticket: publicTicket(ticket),
 
-        messages,
+      messages,
 
-        staff: supports(actor, ticket),
-      })
-    },
-  )
+      staff: supports(actor, ticket),
+    })
+  })
 
   // ==================================================
   // REPLY / CLAIM / CLOSE
   // ==================================================
 
-  router.post(
-    '/:gid/thread/:id/:action',
-    async (req, res) => {
-      const {
-        gid,
-        id,
-        action,
-      } = req.params
+  router.post('/:gid/thread/:id/:action', async (req, res) => {
+    const { gid, id, action } = req.params
 
-      check(
-        ['reply', 'claim', 'close'].includes(action),
-        'Unknown ticket action.',
-        400,
-      )
+    check(['reply', 'claim', 'close'].includes(action), 'Unknown ticket action.', 400)
 
-      const { actor } = await context(req, gid)
+    const { actor } = await context(req, gid)
 
-      const ticket = await getTicket(
-        gid,
-        id,
-        actor,
-      )
+    const ticket = await getTicket(gid, id, actor)
 
-      check(
-        ticket.status !== 'Closed',
-        'This ticket is closed.',
-        409,
-      )
+    check(ticket.status !== 'Closed', 'This ticket is closed.', 409)
 
-      if (
-        action === 'claim' ||
-        action === 'close'
-      ) {
-        check(
-          supports(actor, ticket),
-          'Only authorized support staff can perform this action.',
-          403,
-        )
-      }
+    if (action === 'claim' || action === 'close') {
+      check(supports(actor, ticket), 'Only authorized support staff can perform this action.', 403)
+    }
 
-      const body = {
-        id: ticket.id,
-      }
+    const body = {
+      id: ticket.id,
+    }
 
-      if (action === 'reply') {
-        body.text = clean(
-          req.body?.text,
-          1800,
-        )
-      }
+    if (action === 'reply') {
+      body.text = clean(req.body?.text, 1800)
+    }
 
-      const result = await db.act(
-        gid,
-        actor,
-        action,
-        body,
-        'Website',
-      )
+    const result = await db.act(gid, actor, action, body, 'Website')
 
-      res.json({
-        ok: true,
-        id: result.id,
-      })
-    },
-  )
+    res.json({
+      ok: true,
+      id: result.id,
+    })
+  })
 
   return router
 }

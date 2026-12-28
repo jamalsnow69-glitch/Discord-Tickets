@@ -1,173 +1,288 @@
-import { useEffect, useState } from 'react'
-import { Plus, Settings, PanelsTopLeft, History, LayoutDashboard, Ticket } from 'lucide-react'
-import { api, errorText } from '../api'
+import Subscriptions from './Subscriptions'
+import { useEffect, useReducer, useState } from 'react'
+import { ArrowRight, Plus } from 'lucide-react'
+import { api, errorText, supportURL } from '../api'
 import { ServerIcon } from '../components/Chrome'
-import { statuses } from '../components/Widgets'
+import { Avatar, ago, statuses } from '../components/Widgets'
 import TicketDialog from '../components/TicketDialog'
 import { Inbox, Activity } from '../components/Inbox'
 import Configuration from './Configuration'
 
-const views = [
-  ['overview', 'Overview', LayoutDashboard],
-  ['tickets', 'Tickets', Ticket],
-  ['activity', 'Activity', History],
-  ['panels', 'Panels', PanelsTopLeft],
-  ['settings', 'Settings', Settings],
-]
-export default function Workspace({ guild, tab }) {
-  const path = '/g/' + guild.id
-  const [data, setData] = useState(null),
-    [current, open] = useState(null),
-    [messages, show] = useState([])
-  const [busy, setBusy] = useState(false),
-    [error, fail] = useState(''),
-    [revision, refresh] = useState(0)
-  const [filter, setFilter] = useState(statuses[0])
-  const menu = data?.manage ? views : views.slice(0, 2)
-  const page = menu.some(([key]) => key === tab) ? tab : 'overview'
+const memberTabs = ['overview', 'tickets']
+const managerTabs = [...memberTabs, 'activity', 'panels', 'settings', 'subscriptions', 'features']
+
+function useWorkspace(serverId) {
+  const path = '/g/' + serverId
+  const [data, setData] = useState(null)
+  const [current, setCurrent] = useState(null)
+  const [messages, setMessages] = useState([])
+  const [busy, setBusy] = useState(false)
+  const [loadError, setLoadError] = useState('')
+  const [actionError, setActionError] = useState('')
+  const [revision, refresh] = useReducer((n) => n + 1, 0)
   const ticket = data?.tickets.find((t) => t.id === current)
+
   useEffect(() => {
-    let live = true,
-      timer
+    const controller = new AbortController()
+    const { signal } = controller
+    let running = false
+    let timer
+
+    function dismiss(reason) {
+      setCurrent(null)
+      setMessages([])
+      setActionError(reason)
+    }
+
     async function load() {
+      clearTimeout(timer)
+      if (document.hidden || running) return
+      running = true
       try {
-        const next = await api(path)
-        if (!live) return
+        const next = await api(path, undefined, signal)
+        if (signal.aborted) return
         setData(next)
-        const deep = Number(new URLSearchParams(location.search).get('ticket'))
-        if (deep) {
-          history.replaceState(null, '', '/?server=' + guild.id + location.hash)
-          if (next.tickets.some((t) => t.id === deep)) open(deep)
-          else fail('This ticket is unavailable for your account.')
-        }
-        if (Number.isInteger(current)) {
+        setLoadError('')
+
+        if (current === 'new') {
+          if (!next.mayOpen) dismiss('New tickets are no longer available.')
+        } else if (current !== null) {
           if (!next.tickets.some((t) => t.id === current)) {
-            open(null)
-            show([])
-            fail('This ticket is unavailable.')
+            dismiss('This ticket is no longer available.')
             return
           }
-          const thread = await api(path + '/messages/' + current)
-          if (live) show(thread)
+          const thread = await api(path + '/messages/' + current, undefined, signal)
+          if (!signal.aborted) setMessages(thread)
         }
-      } catch (e) {
-        if (!live) return
-        if ([401, 403, 409, 503].includes(e.status)) {
+      } catch (err) {
+        if (signal.aborted) return
+        if ([401, 403, 409, 503].includes(err.status)) {
           setData(null)
-          show([])
-          open(null)
+          dismiss('')
+        } else if (err.status === 404 && current !== null) {
+          dismiss(errorText(err))
+          return
         }
-        fail(errorText(e))
+        setLoadError(errorText(err))
       } finally {
-        if (live) timer = setTimeout(tick, 15000)
+        running = false
+        if (!signal.aborted && !document.hidden) timer = setTimeout(load, 15000)
       }
     }
-    function tick() {
-      if (document.hidden) timer = setTimeout(tick, 15000)
-      else load()
-    }
+
     load()
+    document.addEventListener('visibilitychange', load)
     return () => {
-      live = false
+      document.removeEventListener('visibilitychange', load)
       clearTimeout(timer)
+      controller.abort()
     }
   }, [path, current, revision])
+
   function inspect(id) {
-    if (!busy) {
-      fail('')
-      show([])
-      open(id)
-    }
+    if (busy) return
+    setActionError('')
+    setMessages([])
+    setCurrent(id)
   }
+
   async function act(action, body = {}, form) {
     if (busy) return
     setBusy(true)
-    fail('')
+    setActionError('')
     try {
-      const out = await api(path + '/' + action, { ...body, id: current })
+      const payload = action === 'open' ? body : { ...body, id: current }
+      const result = await api(path + '/' + action, payload)
       form?.reset()
-      if (action === 'open') open(out.id)
-      refresh((r) => r + 1)
-    } catch (e) {
-      fail(errorText(e))
+      if (action === 'open') setCurrent(result.id)
+      else refresh()
+    } catch (err) {
+      setActionError(errorText(err))
+      if ([401, 403, 404, 409].includes(err.status)) refresh()
     } finally {
       setBusy(false)
     }
   }
-  const err = error && (
-    <div role="alert" className="error">
-      {error}{' '}
+
+  const error = actionError || loadError
+  return { data, current, ticket, messages, inspect, act, busy, refresh, error }
+}
+
+function RecentActivity({ events, open }) {
+  return (
+    <section className="recentActivity">
+      <div className="between">
+        <h2>Activity</h2>
+        <a className="link" href="#activity" aria-label="View all activity">
+          <ArrowRight size={16} aria-hidden="true" />
+        </a>
+      </div>
+      {events.slice(0, 4).map((event) => (
+        <div className="activityEntry" key={event.id}>
+          <Avatar person={event} />
+          <div>
+            <strong>{event.name}</strong> · <time dateTime={event.created}>{ago(event.created)}</time>
+            <p>
+              {event.action}{' '}
+              {event.ticket && (
+                <button type="button" className="link" onClick={() => open(event.ticket)}>
+                  #{event.ticket}
+                </button>
+              )}
+            </p>
+          </div>
+        </div>
+      ))}
+      {!events.length && <p>No activity yet.</p>}
+    </section>
+  )
+}
+
+export default function Workspace({ guild, tab }) {
+  const { data, current, ticket, messages, inspect, act, busy, refresh, error } = useWorkspace(guild.id)
+  const [filter, setFilter] = useState(statuses[0])
+  const tabs = data?.manage ? managerTabs : memberTabs
+  const page = tabs.includes(tab) ? tab : 'overview'
+  const overview = page === 'overview'
+  const showInbox = overview || page === 'tickets'
+
+  const notice = error && (
+    <div role="alert" className="error between wrap">
+      {error}
       <button
+        type="button"
         onClick={() => {
-          fail('')
-          refresh((r) => r + 1)
+          inspect(null)
+          refresh()
         }}
       >
         Retry
       </button>
     </div>
   )
-  if (!data) return err || <p className="empty">Loading server…</p>
+
+  if (!data) {
+    return (
+      notice || (
+        <p role="status" className="empty">
+          Loading server…
+        </p>
+      )
+    )
+  }
+
   return (
-    <>
-      <section className="hero workspaceHero">
+    <div className="serverWorkspace">
+      <div className="workspaceTitle between wrap">
         <div className="row">
           <ServerIcon guild={guild} />
           <h1>{guild.name}</h1>
         </div>
-        <p>
-          {data.manage ? 'Server manager' : 'Member'} ·{' '}
-          {data.intake ? 'Accepting tickets' : 'Intake paused'}
-        </p>
-        {data.mayOpen ? (
-          <button className="primary" onClick={() => inspect('new')}>
-            <Plus />
-            New ticket
-          </button>
-        ) : (
-          <small>
-            {data.intake
-              ? 'A usage role is required to open tickets here.'
-              : 'Existing tickets are still available.'}
-          </small>
-        )}
-      </section>
-      <div className="tabs" aria-label="Server sections">
-        {menu.map(([key, name, Icon]) => (
+        <div className="row wrap">
+          {data.support && (
+            <a href={supportURL(guild.id)} className="link">
+              Support inbox
+            </a>
+          )}
+          {data.mayOpen && showInbox && (
+            <button type="button" className="primary" disabled={busy} onClick={() => inspect('new')}>
+              <Plus size={16} aria-hidden="true" />
+              New ticket
+            </button>
+          )}
+        </div>
+      </div>
+
+      <select
+        className="sectionPicker"
+        aria-label="Server section"
+        value={page}
+        onChange={(e) => {
+          setFilter(statuses[0])
+          location.hash = e.target.value
+        }}
+      >
+        {tabs.map((key) => (
+          <option value={key} key={key}>
+            {key[0].toUpperCase() + key.slice(1)}
+          </option>
+        ))}
+      </select>
+      <nav className="tabs" aria-label="Server sections">
+        {tabs.map((key) => (
           <a
             key={key}
             href={'#' + key}
-            className={page === key ? 'chosen' : ''}
             aria-current={page === key ? 'page' : undefined}
+            className={page === key ? 'chosen' : ''}
             onClick={() => setFilter(statuses[0])}
           >
-            <Icon size={17} />
-            {name}
+            {key[0].toUpperCase() + key.slice(1)}
           </a>
         ))}
-      </div>
-      {!current && err}
-      {['tickets', 'overview'].includes(page) && (
-        <Inbox
-          key={page}
-          overview={page === 'overview'}
-          rows={data.tickets}
-          open={inspect}
-          {...{ filter, setFilter }}
+      </nav>
+
+      {current === null && notice}
+      {showInbox && !data.mayOpen && (
+        <p>
+          {!data.intake
+            ? 'New tickets are paused. Existing tickets are still available.'
+            : 'You can’t open a new ticket with the current server settings.'}
+          {data.manage && (
+            <a className="link" href="#settings">
+              Review settings
+            </a>
+          )}
+        </p>
+      )}
+
+      {showInbox && (
+        <div className={overview ? 'serverOverview' : 'serverInbox'}>
+          <Inbox
+            key={page}
+            overview={overview}
+            rows={
+              overview || !data.tools?.priority
+                ? data.tickets
+                : [...data.tickets].sort((a, b) => Number(b.urgent) - Number(a.urgent))
+            }
+            open={inspect}
+            filter={filter}
+            setFilter={setFilter}
+          />
+          {overview && data.manage && <RecentActivity events={data.events} open={inspect} />}
+        </div>
+      )}
+      {(page === 'subscriptions' || page === 'features') && (
+        <Subscriptions
+          key={page + (page === 'features' ? data.tier : '')}
+          guild={guild}
+          mode={page}
+          serverTier={data.tier}
+          updated={refresh}
         />
       )}
       {page === 'activity' && <Activity guild={guild} events={data.events} open={inspect} />}
-      {['panels', 'settings'].includes(page) && (
-        <Configuration key={page} guild={guild} page={page} updated={() => refresh((r) => r + 1)} />
+      {(page === 'panels' || page === 'settings') && (
+        <Configuration key={page} guild={guild} page={page} updated={refresh} />
       )}
-      {current && (
+
+      {current !== null && (
         <TicketDialog
           key={current}
           id={current}
-          close={() => inspect(null)}
-          {...{ ticket, messages, act, busy, error }}
+          close={(event) => (busy ? event?.preventDefault() : inspect(null))}
+          ticket={ticket}
+          guildId={guild.id}
+          tools={data.tools}
+          extraCategories={data.extraCategories}
+          updated={refresh}
+          messages={messages}
+          act={act}
+          busy={busy}
+          error={error}
         />
       )}
-    </>
+    </div>
   )
 }

@@ -1,23 +1,14 @@
+import { installPlans } from './plans.js'
+import { activeSettings } from '../shared/features.js'
 import { linkStatus } from './linking.js'
 import express from 'express'
 import session from 'express-session'
 import pgSession from 'connect-pg-simple'
 import { randomBytes } from 'node:crypto'
 
-import {
-  actorFor,
-  check,
-  hasAdmin,
-  hasRole,
-  optionsFor,
-  validateSettings,
-} from './access.js'
+import { actorFor, check, hasAdmin, hasRole, optionsFor, validateSettings } from './access.js'
 
-import {
-  publishPanel,
-  disablePanel,
-  panelURL,
-} from './panels.js'
+import { publishPanel, disablePanel, panelURL } from './panels.js'
 
 import { supportRouter } from './support.js'
 
@@ -29,8 +20,7 @@ const SessionStore = pgSession(session)
 
 const base = 'https://discord.com/api/v10'
 
-const authorize =
-  'https://discord.com/oauth2/authorize?'
+const authorize = 'https://discord.com/oauth2/authorize?'
 
 // ==================================================
 // USER HELPERS
@@ -41,15 +31,10 @@ const shape = ({ id, username, avatar }) => ({
 
   name: username,
 
-  avatar: avatar
-    ? `https://cdn.discordapp.com/avatars/${id}/${avatar}.png`
-    : null,
+  avatar: avatar ? `https://cdn.discordapp.com/avatars/${id}/${avatar}.png` : null,
 })
 
-const method = (s, op) =>
-  new Promise((resolve, reject) =>
-    s[op](e => e ? reject(e) : resolve()),
-  )
+const method = (s, op) => new Promise((resolve, reject) => s[op]((e) => (e ? reject(e) : resolve())))
 
 // ==================================================
 // SAFE OAUTH REDIRECTS
@@ -77,30 +62,21 @@ function safeReturnPath(value, origin) {
     const allowed =
       target.pathname === '/' ||
       target.pathname === '/tickets' ||
-      /^\/server\/\d{1,22}\/tickets\/?$/
-        .test(target.pathname) ||
-      /^\/server\/\d{1,22}\/thread\/\d{1,10}\/?$/
-        .test(target.pathname)
+      /^\/server\/\d{1,22}\/tickets\/?$/.test(target.pathname) ||
+      /^\/server\/\d{1,22}\/thread\/\d{1,10}\/?$/.test(target.pathname)
 
     if (!allowed) {
       return null
     }
 
-    return (
-      target.pathname +
-      target.search +
-      target.hash
-    )
+    return target.pathname + target.search + target.hash
   } catch {
     return null
   }
 }
 
 function oauthDestination(s, origin) {
-  const target = safeReturnPath(
-    s?.returnTo,
-    origin,
-  )
+  const target = safeReturnPath(s?.returnTo, origin)
 
   if (target) {
     return target
@@ -121,14 +97,7 @@ function oauthDestination(s, origin) {
 // CREATE EXPRESS APPLICATION
 // ==================================================
 
-export function createApp({
-  pool,
-  db,
-  env,
-  guildFor,
-  online,
-  request = fetch,
-}) {
+export function createApp({ pool, db, env, guildFor, online, request = fetch }) {
   const app = express()
 
   // ================================================
@@ -139,51 +108,29 @@ export function createApp({
 
   const allowedOrigins = new Set([origin])
 
-  const production =
-    (env.NODE_ENV || process.env.NODE_ENV) ===
-    'production'
+  const production = (env.NODE_ENV || process.env.NODE_ENV) === 'production'
 
   const codespace = process.env.CODESPACE_NAME
 
   if (codespace && !production) {
-    const domain =
-      process.env.GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN ||
-      'app.github.dev'
+    const domain = process.env.GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN || 'app.github.dev'
 
-    allowedOrigins.add(
-      `https://${codespace}-5173.${domain}`,
-    )
+    allowedOrigins.add(`https://${codespace}-5173.${domain}`)
 
-    allowedOrigins.add(
-      'http://localhost:5173',
-    )
+    allowedOrigins.add('http://localhost:5173')
   }
 
-  for (const value of [
-    env.ALLOWED_ORIGINS,
-    process.env.ALLOWED_ORIGINS,
-  ]) {
+  for (const value of [env.ALLOWED_ORIGINS, process.env.ALLOWED_ORIGINS]) {
     for (const entry of String(value || '').split(',')) {
       if (!entry.trim()) continue
 
       const url = new URL(entry.trim())
 
-      if (
-        !['http:', 'https:'].includes(url.protocol)
-      ) {
-        throw new Error(
-          'Invalid ALLOWED_ORIGINS protocol',
-        )
+      if (!['http:', 'https:'].includes(url.protocol)) {
+        throw new Error('Invalid ALLOWED_ORIGINS protocol')
       }
 
-      if (
-        production &&
-        [
-          'localhost',
-          '127.0.0.1',
-          '[::1]',
-        ].includes(url.hostname)
-      ) {
+      if (production && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)) {
         continue
       }
 
@@ -193,8 +140,7 @@ export function createApp({
 
   const client_id = env.DISCORD_CLIENT_ID
 
-  const redirect_uri =
-    origin + '/api/callback'
+  const redirect_uri = origin + '/api/callback'
 
   const secure = origin.startsWith('https://')
 
@@ -213,47 +159,24 @@ export function createApp({
   // ================================================
 
   app.use((req, res, next) => {
-    res.set(
-      'Cache-Control',
-      'private, no-store',
-    )
+    res.set('Cache-Control', 'private, no-store')
 
-    res.set(
-      'Referrer-Policy',
-      'no-referrer',
-    )
+    res.set('Referrer-Policy', 'no-referrer')
 
-    res.set(
-      'X-Content-Type-Options',
-      'nosniff',
-    )
+    res.set('X-Content-Type-Options', 'nosniff')
 
-    res.set(
-      'X-Frame-Options',
-      'DENY',
-    )
+    res.set('X-Frame-Options', 'DENY')
 
-    res.set(
-      'X-Ticketly-Revision',
-      'support-workspace-v1',
-    )
+    res.set('X-Ticketly-Revision', 'support-workspace-v1')
 
-    const mutation = [
-      'POST',
-      'PUT',
-      'PATCH',
-      'DELETE',
-    ].includes(req.method)
+    const mutation = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)
 
     if (mutation) {
       const receivedOrigin = req.get('origin')
 
-      const validOrigin =
-        allowedOrigins.has(receivedOrigin)
+      const validOrigin = allowedOrigins.has(receivedOrigin)
 
-      const validJSON = Boolean(
-        req.is('application/json'),
-      )
+      const validJSON = Boolean(req.is('application/json'))
 
       const fetchSite = req.get('sec-fetch-site')
 
@@ -295,16 +218,19 @@ export function createApp({
   app.get('/api/health', async (req, res) => {
     await db.all('SELECT 1')
 
-    res.json({
-      ok: true,
-      bot: online(),
-    })
+    res.json({ ok: true })
+  })
+
+  // API and Discord client run in the same worker. No gateway readiness flag.
+  app.get('/api/uptime', (req, res) => {
+    res.json({ seconds: Math.floor(process.uptime()) })
   })
 
   // ================================================
   // JSON PARSER
   // ================================================
 
+  app.post('/api/g/:gid/subscription/features', express.json({ limit: '128kb' }))
   app.use(
     express.json({
       limit: '20kb',
@@ -345,34 +271,22 @@ export function createApp({
   // ================================================
 
   app.get('/api/login', async (req, res) => {
-    const state =
-      randomBytes(32).toString('hex')
+    const state = randomBytes(32).toString('hex')
 
-    const target = String(
-      req.query.server || '',
-    )
+    const target = String(req.query.server || '')
 
-    const ticket = String(
-      req.query.ticket || '',
-    )
+    const ticket = String(req.query.ticket || '')
 
     req.session.oauth = {
       state,
 
       started: Date.now(),
 
-      returnTo: safeReturnPath(
-        req.query.returnTo,
-        origin,
-      ),
+      returnTo: safeReturnPath(req.query.returnTo, origin),
 
-      target: /^\d{1,22}$/.test(target)
-        ? target
-        : '',
+      target: /^\d{1,22}$/.test(target) ? target : '',
 
-      ticket: /^\d{1,10}$/.test(ticket)
-        ? ticket
-        : '',
+      ticket: /^\d{1,10}$/.test(ticket) ? ticket : '',
     }
 
     // Persist OAuth state before leaving Ticketly.
@@ -380,13 +294,13 @@ export function createApp({
 
     return res.redirect(
       authorize +
-      new URLSearchParams({
-        client_id,
-        redirect_uri,
-        state,
-        scope: 'identify guilds',
-        response_type: 'code',
-      }),
+        new URLSearchParams({
+          client_id,
+          redirect_uri,
+          state,
+          scope: 'identify guilds',
+          response_type: 'code',
+        }),
     )
   })
 
@@ -407,22 +321,13 @@ export function createApp({
     ) {
       await method(req.session, 'save')
 
-      await db.event(
-        null,
-        { name: 'Guest' },
-        'Authorization denied',
-      ).catch(() => {})
+      await db.event(null, { name: 'Guest' }, 'Authorization denied').catch(() => {})
 
-      return res.redirect(
-        origin + '/?denied',
-      )
+      return res.redirect(origin + '/?denied')
     }
 
     // Prevent session fixation.
-    await method(
-      req.session,
-      'regenerate',
-    )
+    await method(req.session, 'regenerate')
 
     try {
       const call = async (path, options) => {
@@ -435,11 +340,7 @@ export function createApp({
           },
         )
 
-        check(
-          response.ok,
-          'Discord did not authorize the request.',
-          502,
-        )
+        check(response.ok, 'Discord did not authorize the request.', 502)
 
         return response.json()
       }
@@ -458,8 +359,7 @@ export function createApp({
             grant_type: 'authorization_code',
             client_id,
 
-            client_secret:
-              env.DISCORD_CLIENT_SECRET,
+            client_secret: env.DISCORD_CLIENT_SECRET,
 
             code: req.query.code,
 
@@ -468,16 +368,11 @@ export function createApp({
         },
       )
 
-      check(
-        token.access_token,
-        'Discord did not return an access token.',
-        502,
-      )
+      check(token.access_token, 'Discord did not return an access token.', 502)
 
       const options = {
         headers: {
-          Authorization:
-            'Bearer ' + token.access_token,
+          Authorization: 'Bearer ' + token.access_token,
         },
       }
 
@@ -485,12 +380,7 @@ export function createApp({
       // GET DISCORD USER
       // ============================================
 
-      const user = shape(
-        await call(
-          '/users/@me',
-          options,
-        ),
-      )
+      const user = shape(await call('/users/@me', options))
 
       // ============================================
       // GET DISCORD SERVERS
@@ -510,17 +400,12 @@ export function createApp({
         }
 
         const page = await call(
-          '/users/@me/guilds?' +
-            query.toString(),
+          '/users/@me/guilds?' + query.toString(),
 
           options,
         )
 
-        check(
-          Array.isArray(page),
-          'Unable to retrieve Discord servers.',
-          502,
-        )
+        check(Array.isArray(page), 'Unable to retrieve Discord servers.', 502)
 
         groups.push(...page)
 
@@ -537,20 +422,14 @@ export function createApp({
         after = next
       } while (groups.length < 1000)
 
-      const guilds = groups.map(g => ({
+      const guilds = groups.map((g) => ({
         id: g.id,
 
         name: g.name,
 
-        icon: g.icon
-          ? `https://cdn.discordapp.com/icons/${g.id}/${g.icon}.png`
-          : null,
+        icon: g.icon ? `https://cdn.discordapp.com/icons/${g.id}/${g.icon}.png` : null,
 
-        manage:
-          Boolean(g.owner) ||
-          Boolean(
-            BigInt(g.permissions || 0) & 40n,
-          ),
+        manage: Boolean(g.owner) || Boolean(BigInt(g.permissions || 0) & 40n),
       }))
 
       // ============================================
@@ -568,11 +447,7 @@ export function createApp({
       )
 
       if (created.length) {
-        await db.event(
-          null,
-          user,
-          'Registered account',
-        )
+        await db.event(null, user, 'Registered account')
       } else {
         await db.all(
           `UPDATE accounts
@@ -584,11 +459,7 @@ export function createApp({
         )
       }
 
-      await db.event(
-        null,
-        user,
-        'Signed in',
-      )
+      await db.event(null, user, 'Signed in')
 
       // ============================================
       // CREATE AUTHENTICATED SESSION
@@ -599,40 +470,20 @@ export function createApp({
         guilds,
       })
 
-      await method(
-        req.session,
-        'save',
-      )
+      await method(req.session, 'save')
 
       // Return to the requested ticket or workspace.
-      const destination = oauthDestination(
-        s,
-        origin,
-      )
+      const destination = oauthDestination(s, origin)
 
-      return res.redirect(
-        origin + destination,
-      )
+      return res.redirect(origin + destination)
     } catch (e) {
-      console.error(
-        '[Ticketly OAuth]',
-        e.code || e.name,
-      )
+      console.error('[Ticketly OAuth]', e.code || e.name)
 
-      await method(
-        req.session,
-        'destroy',
-      ).catch(() => {})
+      await method(req.session, 'destroy').catch(() => {})
 
-      await db.event(
-        null,
-        { name: 'Guest' },
-        'Discord sign-in failed',
-      ).catch(() => {})
+      await db.event(null, { name: 'Guest' }, 'Discord sign-in failed').catch(() => {})
 
-      return res.redirect(
-        origin + '/?denied',
-      )
+      return res.redirect(origin + '/?denied')
     }
   })
 
@@ -643,10 +494,7 @@ export function createApp({
   app.post('/api/logout', async (req, res) => {
     const user = req.session.user
 
-    await method(
-      req.session,
-      'destroy',
-    )
+    await method(req.session, 'destroy')
 
     res.clearCookie('ticketly.sid', {
       path: '/',
@@ -656,11 +504,7 @@ export function createApp({
     })
 
     if (user) {
-      await db.event(
-        null,
-        user,
-        'Signed out',
-      ).catch(() => {})
+      await db.event(null, user, 'Signed out').catch(() => {})
     }
 
     return res.json({
@@ -673,11 +517,7 @@ export function createApp({
   // ================================================
 
   app.get('/api/account', async (req, res) => {
-    check(
-      req.session.user,
-      'Please sign in.',
-      401,
-    )
+    check(req.session.user, 'Please sign in.', 401)
 
     return res.json(
       await db.all(
@@ -697,15 +537,11 @@ export function createApp({
   // DISCORD SERVER LINKING
   // ================================================
 
-  app.get(
-    '/api/link-status',
-    linkStatus,
-  )
+  app.get('/api/link-status', linkStatus)
 
   app.post('/api/g/:gid/connect', (req, res) => {
     return res.status(410).json({
-      error:
-        'Use /get-key and /link-bot in Discord.',
+      error: 'Use /get-key and /link-bot in Discord.',
     })
   })
 
@@ -714,10 +550,7 @@ export function createApp({
   // ================================================
 
   app.get('/api/me', async (req, res) => {
-    const {
-      user,
-      guilds = [],
-    } = req.session
+    const { user, guilds = [] } = req.session
 
     if (!user) {
       return res.json({
@@ -732,31 +565,24 @@ export function createApp({
            WHERE active
            AND id=ANY($1::text[])`,
 
-          guilds.map(g => g.id),
+          guilds.map((g) => g.id),
         )
-      ).map(x => x.id),
+      ).map((x) => x.id),
     )
 
-    const groups = guilds.map(g => ({
+    const groups = guilds.map((g) => ({
       ...g,
 
       connected: ids.has(g.id),
 
-      admin: hasAdmin(
-        guildFor(g.id),
-      ),
-
-      bot: Boolean(
-        guildFor(g.id),
-      ),
+      ...(!ids.has(g.id) && g.manage ? { admin: hasAdmin(guildFor(g.id)) } : {}),
 
       invite:
         authorize +
         new URLSearchParams({
           client_id,
 
-          scope:
-            'bot applications.commands',
+          scope: 'bot applications.commands',
 
           permissions: '8',
 
@@ -770,8 +596,6 @@ export function createApp({
 
     return res.json({
       user,
-
-      online: online(),
 
       guilds: groups,
     })
@@ -808,38 +632,23 @@ export function createApp({
   // ================================================
 
   app.use('/api/g/:gid', async (req, res, next) => {
-    const {
-      user,
-      guilds = [],
-    } = req.session
+    const { user, guilds = [] } = req.session
 
-    check(
-      user,
-      'Please sign in.',
-      401,
-    )
+    check(user, 'Please sign in.', 401)
 
     const { gid } = req.params
 
-    check(
-      /^\d{1,22}$/.test(gid),
-      'Invalid server ID.',
-      400,
-    )
+    check(/^\d{1,22}$/.test(gid), 'Invalid server ID.', 400)
 
     check(
-      guilds.some(g => g.id === gid),
+      guilds.some((g) => g.id === gid),
       'You do not have access to this server.',
       403,
     )
 
     const guild = guildFor(gid)
 
-    check(
-      guild,
-      'Bot unavailable. Refresh the server list.',
-      503,
-    )
+    check(guild, 'Unable to load this server. Please try again.', 503)
 
     check(
       hasAdmin(guild),
@@ -856,35 +665,21 @@ export function createApp({
         user: user.id,
         force: true,
       })
-      .catch(e => {
-        if (
-          e.code === 10007 ||
-          e.code === 10013
-        ) {
+      .catch((e) => {
+        if (e.code === 10007 || e.code === 10013) {
           return null
         }
 
         throw e
       })
 
-    check(
-      member,
-      'You are no longer a member of this server.',
-      403,
-    )
+    check(member, 'You are no longer a member of this server.', 403)
 
-    const actor = actorFor(
-      user,
-      member,
-    )
+    const actor = actorFor(user, member)
 
     const server = await db.enabled(gid)
 
-    check(
-      server,
-      'Use /get-key and /link-bot in Discord first.',
-      409,
-    )
+    check(server, 'Use /get-key and /link-bot in Discord first.', 409)
 
     Object.assign(req, {
       actor,
@@ -901,17 +696,14 @@ export function createApp({
   // SERVER OVERVIEW
   // ================================================
 
-  app.get('/api/g/:gid', async (req, res) => {
-    const {
-      actor,
-      gid,
-      server,
-    } = req
+  installPlans(app, db, env)
 
-    const tickets = await db.list(
-      gid,
-      actor,
-    )
+  app.get('/api/g/:gid', async (req, res) => {
+    const { actor, gid, server } = req
+
+    const plan = await db.plans.read(gid)
+    const modules = activeSettings(plan.tier, plan.settings)
+    const tickets = await db.list(gid, actor)
 
     const events = actor.manage
       ? await db.all(
@@ -925,29 +717,28 @@ export function createApp({
       : []
 
     return res.json({
-      tickets,
-
+      tickets: modules.priority ? tickets : tickets.map((t) => ({ ...t, urgent: false })),
+      tier: plan.tier,
+      extraCategories: modules.categories?.items || [],
+      tools: {
+        templates: tickets.some((t) => t.staff) ? modules.templates?.items || [] : [],
+        priority: Boolean(modules.priority),
+        notes: Boolean(modules.notes),
+        reopen: Boolean(modules.reopen),
+        transcript: Boolean(modules.transcript),
+      },
       events,
 
       manage: actor.manage,
 
-      support: await db.isSupport(
-        gid,
-        actor,
-      ),
+      support: await db.isSupport(gid, actor),
 
       intake: server.intake,
 
       mayOpen:
         server.intake &&
         Boolean(server.support_role) &&
-        (
-          !server.usage_role ||
-          hasRole(
-            actor,
-            server.usage_role,
-          )
-        ),
+        (!server.usage_role || hasRole(actor, server.usage_role)),
 
       open_limit: server.open_limit,
     })
@@ -958,15 +749,9 @@ export function createApp({
   // ================================================
 
   app.get('/api/g/:gid/config', async (req, res) => {
-    check(
-      req.actor.manage,
-      'You need Manage Server to access configuration.',
-      403,
-    )
+    check(req.actor.manage, 'You need Manage Server to access configuration.', 403)
 
-    const panels = (
-      await db.panels(req.gid)
-    ).map(p => ({
+    const panels = (await db.panels(req.gid)).map((p) => ({
       ...p,
 
       url: panelURL(p),
@@ -977,10 +762,7 @@ export function createApp({
 
       panels,
 
-      ...optionsFor(
-        req.guild,
-        req.member,
-      ),
+      ...optionsFor(req.guild, req.member),
     })
   })
 
@@ -989,11 +771,7 @@ export function createApp({
   // ================================================
 
   app.post('/api/g/:gid/panels', async (req, res) => {
-    check(
-      req.actor.manage,
-      'You need Manage Server to publish panels.',
-      403,
-    )
+    check(req.actor.manage, 'You need Manage Server to publish panels.', 403)
 
     return res.json(
       await publishPanel({
@@ -1020,20 +798,9 @@ export function createApp({
     '/api/g/:gid/panels/:id/disable',
 
     async (req, res) => {
-      check(
-        req.actor.manage,
-        'You need Manage Server to disable panels.',
-        403,
-      )
+      check(req.actor.manage, 'You need Manage Server to disable panels.', 403)
 
-      return res.json(
-        await disablePanel(
-          req.guild,
-          req.actor,
-          req.params.id,
-          db,
-        ),
-      )
+      return res.json(await disablePanel(req.guild, req.actor, req.params.id, db))
     },
   )
 
@@ -1042,17 +809,9 @@ export function createApp({
   // ================================================
 
   app.get('/api/g/:gid/events', async (req, res) => {
-    check(
-      req.actor.manage,
-      'You need Manage Server to export activity logs.',
-      403,
-    )
+    check(req.actor.manage, 'You need Manage Server to export activity logs.', 403)
 
-    await db.event(
-      req.gid,
-      req.actor,
-      'Exported activity log',
-    )
+    await db.event(req.gid, req.actor, 'Exported activity log')
 
     return res.json(
       await db.all(
@@ -1077,13 +836,7 @@ export function createApp({
     '/api/g/:gid/messages/:id',
 
     async (req, res) => {
-      return res.json(
-        await db.messages(
-          req.gid,
-          req.actor,
-          req.params.id,
-        ),
-      )
+      return res.json(await db.messages(req.gid, req.actor, req.params.id))
     },
   )
 
@@ -1099,45 +852,21 @@ export function createApp({
 
       check(
         req.body &&
-        typeof req.body === 'object' &&
-        !Array.isArray(req.body) &&
-        [
-          'open',
-          'reply',
-          'claim',
-          'close',
-          'settings',
-        ].includes(action),
+          typeof req.body === 'object' &&
+          !Array.isArray(req.body) &&
+          ['open', 'reply', 'claim', 'close', 'settings'].includes(action),
 
         'Unknown request.',
         400,
       )
 
       if (action === 'settings') {
-        check(
-          req.actor.manage,
-          'You need server management permissions to save settings.',
-          403,
-        )
+        check(req.actor.manage, 'You need server management permissions to save settings.', 403)
       }
 
-      const body =
-        action === 'settings'
-          ? validateSettings(
-              req.body,
-              req.guild,
-              req.member,
-            )
-          : req.body
+      const body = action === 'settings' ? validateSettings(req.body, req.guild, req.member) : req.body
 
-      return res.json(
-        await db.act(
-          req.gid,
-          req.actor,
-          action,
-          body,
-        ),
-      )
+      return res.json(await db.act(req.gid, req.actor, action, body))
     },
   )
 
@@ -1159,31 +888,14 @@ export function createApp({
   app.use((err, req, res, next) => {
     const status =
       err.publicStatus ||
-      (
-        err.type === 'entity.parse.failed'
-          ? 400
-          : err.type === 'entity.too.large'
-            ? 413
-            : 500
-      )
+      (err.type === 'entity.parse.failed' ? 400 : err.type === 'entity.too.large' ? 413 : 500)
 
-    if (
-      req.actor &&
-      req.method === 'POST'
-    ) {
-      db.event(
-        req.gid,
-        req.actor,
-        'Change rejected (' + status + ')',
-      ).catch(() => {})
+    if (req.actor && req.method === 'POST') {
+      db.event(req.gid, req.actor, 'Change rejected (' + status + ')').catch(() => {})
     }
 
     if (status >= 500) {
-      console.error(
-        '[Ticketly API]',
-        status,
-        err.code || err.name,
-      )
+      console.error('[Ticketly API]', status, err.code || err.name)
     }
 
     if (res.headersSent) {
@@ -1191,9 +903,7 @@ export function createApp({
     }
 
     return res.status(status).json({
-      error: err.publicStatus
-        ? err.message
-        : 'Unable to process this request. Please try again.',
+      error: err.publicStatus ? err.message : 'Unable to process this request. Please try again.',
     })
   })
 

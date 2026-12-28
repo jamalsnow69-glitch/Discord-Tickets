@@ -2,12 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '../api'
 import '../tickets.css'
 
-export default function TicketThread({
-  serverId,
-  ticketId,
-  embedded = false,
-  onUpdate
-}) {
+export default function TicketThread({ serverId, ticketId, embedded = false, onUpdate }) {
   const [ticket, setTicket] = useState(null)
   const [messages, setMessages] = useState([])
   const [staff, setStaff] = useState(false)
@@ -36,12 +31,20 @@ export default function TicketThread({
   useEffect(() => {
     refresh()
 
-    const timer = setInterval(refresh, 2500)
-    return () => clearInterval(timer)
+    const resume = () => {
+      if (!document.hidden) refresh()
+    }
+    const timer = setInterval(resume, 5000)
+    document.addEventListener('visibilitychange', resume)
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', resume)
+    }
   }, [refresh])
 
   useEffect(() => {
-    bottom.current?.scrollIntoView({ behavior: 'smooth' })
+    const messagesBox = bottom.current?.parentElement
+    if (messagesBox) messagesBox.scrollTop = messagesBox.scrollHeight
   }, [messages.length])
 
   async function action(type, extra = {}) {
@@ -73,11 +76,7 @@ export default function TicketThread({
   }
 
   if (!ticket) {
-    return (
-      <div className="ticket-empty">
-        {error || 'Loading conversation...'}
-      </div>
-    )
+    return <div className="ticket-empty">{error || 'Loading conversation...'}</div>
   }
 
   const closed = ticket.status === 'Closed'
@@ -86,12 +85,12 @@ export default function TicketThread({
     <div className={`ticket-thread ${embedded ? 'embedded' : ''}`}>
       <header className="thread-header">
         <div>
-          <h2>#{ticket.id} — {ticket.subject}</h2>
+          <h2>
+            #{ticket.id} — {ticket.subject}
+          </h2>
           <span>{ticket.status}</span>
 
-          {ticket.agent && (
-            <span> · Claimed by {ticket.agent}</span>
-          )}
+          {ticket.agent && <span> · Claimed by {ticket.agent}</span>}
         </div>
 
         {staff && !closed && (
@@ -122,23 +121,27 @@ export default function TicketThread({
       {error && <p className="ticket-error">{error}</p>}
 
       <div className="thread-messages">
-        {messages.map(msg => (
+        {messages.map((msg) => (
           <div className="thread-message" key={msg.id}>
             <div className="message-avatar">
               {msg.avatar ? (
                 <img
-                  src={`https://cdn.discordapp.com/avatars/${msg.author}/${msg.avatar}.png`}
+                  src={
+                    msg.avatar.startsWith('https://')
+                      ? msg.avatar
+                      : `https://cdn.discordapp.com/avatars/${msg.author}/${msg.avatar}.png`
+                  }
                   alt=""
                 />
-              ) : msg.name?.slice(0, 1)}
+              ) : (
+                msg.name?.slice(0, 1)
+              )}
             </div>
 
             <div className="message-body">
               <div className="message-heading">
                 <strong>{msg.name}</strong>
-                <time>
-                  {new Date(msg.created).toLocaleString()}
-                </time>
+                <time>{new Date(msg.created).toLocaleString()}</time>
               </div>
 
               <div className="message-text">{msg.text}</div>
@@ -150,23 +153,19 @@ export default function TicketThread({
       </div>
 
       {closed ? (
-        <div className="thread-closed">
-          This ticket has been closed.
-        </div>
+        <div className="thread-closed">This ticket has been closed.</div>
       ) : (
         <form className="thread-composer" onSubmit={send}>
           <input
             value={message}
-            onChange={e => setMessage(e.target.value)}
-            placeholder="Write a message..."
-            maxLength={2000}
+            onChange={(e) => setMessage(e.target.value)}
+            aria-label="Message"
+            placeholder="Write a message…"
+            maxLength={1800}
             disabled={busy}
           />
 
-          <button
-            className="ticket-button"
-            disabled={busy || !message.trim()}
-          >
+          <button className="ticket-button" disabled={busy || !message.trim()}>
             Send
           </button>
         </form>

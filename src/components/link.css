@@ -1,16 +1,8 @@
 .linkDialog {
   width: min(450px, 92vw);
-  border: 1px solid #453b60;
-  background: radial-gradient(100% 55% at 95% 0%, #39235a77, transparent), #191921;
-  color: #f9f7ff;
-  border-radius: 20px;
   padding: clamp(19px, 5vw, 30px);
   box-shadow: 0 32px 100px #0009;
   overflow-wrap: anywhere;
-}
-.linkDialog::backdrop {
-  background: #080812bd;
-  backdrop-filter: blur(5px);
 }
 .linkTop,
 .linkBottom,
@@ -51,9 +43,9 @@
 .linkDigits {
   padding: 20px 0 20px 0.16em;
   margin: 22px 0 14px;
-  border-radius: 14px;
-  background: #100e1b;
-  border: 1px solid #403355;
+  border-radius: 7px;
+  background: var(--canvas);
+  border: 1px solid var(--line);
   font:
     bold clamp(23px, 7vw, 40px) ui-monospace,
     monospace;
@@ -82,11 +74,11 @@
   z-index: 30;
   max-width: calc(100vw - 36px);
   flex-wrap: wrap;
-  border: 1px solid #5a477b;
-  background: #211b34;
+  border: 1px solid var(--line);
+  background: var(--card);
   color: #f7f2ff;
   box-shadow: 0 8px 36px #0006;
-  border-radius: 14px;
+  border-radius: 7px;
   padding: 14px 18px;
   font-size: 14px;
   overflow-wrap: anywhere;
@@ -100,7 +92,7 @@
 }
 .linkedRow:hover,
 .linkedRow:focus-within {
-  background: #282039;
+  background: var(--hover);
 }
 .linkedRow .serverTitle {
   color: inherit;

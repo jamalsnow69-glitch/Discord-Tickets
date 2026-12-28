@@ -1,9 +1,6 @@
-import {
-  check,
-  clean,
-  hasRole,
-  supports,
-} from './access.js'
+import { planSchema, planStore, readPlan } from './plans.js'
+import { activeSettings, categories } from '../shared/features.js'
+import { check, clean, hasRole, supports } from './access.js'
 
 // ==================================================
 // DATABASE SCHEMA
@@ -108,6 +105,8 @@ CREATE INDEX IF NOT EXISTS thread
 
 CREATE INDEX IF NOT EXISTS support_tickets
   ON tickets(guild, support_role, status);
+
+${planSchema}
 `
 
 // ==================================================
@@ -118,9 +117,7 @@ function number(id) {
   const n = Number(id)
 
   check(
-    Number.isInteger(n) &&
-    n > 0 &&
-    n < 2147483648,
+    Number.isInteger(n) && n > 0 && n < 2147483648,
 
     'Invalid ticket number.',
     400,
@@ -130,22 +127,16 @@ function number(id) {
 }
 
 function publicTicket(ticket, user) {
-  const {
-    interaction_id,
-    ...safe
-  } = ticket
+  const { interaction_id, ...safe } = ticket
 
   return {
     ...safe,
 
-    canClaim:
-      supports(user, ticket) &&
-      ticket.status !== 'Closed' &&
-      !ticket.agent_id,
+    staff: supports(user, ticket),
 
-    canClose:
-      supports(user, ticket) &&
-      ticket.status !== 'Closed',
+    canClaim: supports(user, ticket) && ticket.status !== 'Closed' && !ticket.agent_id,
+
+    canClose: supports(user, ticket) && ticket.status !== 'Closed',
   }
 }
 
@@ -153,22 +144,14 @@ function publicTicket(ticket, user) {
 // DATABASE STORE
 // ==================================================
 
-export function store(pool, notify = async () => {}) {
-  const all = async (sql, ...params) =>
-    (await pool.query(sql, params)).rows
+export function store(pool, notify = async () => {}, env = process.env) {
+  const all = async (sql, ...params) => (await pool.query(sql, params)).rows
 
   // ================================================
   // ACTIVITY LOGGING
   // ================================================
 
-  const event = (
-    gid,
-    user,
-    action,
-    source = 'Website',
-    id = null,
-    db = pool,
-  ) =>
+  const event = (gid, user, action, source = 'Website', id = null, db = pool) =>
     db.query(
       `INSERT INTO events(
         guild,
@@ -181,28 +164,14 @@ export function store(pool, notify = async () => {}) {
       )
       VALUES($1,$2,$3,$4,$5,$6,$7)`,
 
-      [
-        gid,
-        user.id,
-        user.name,
-        user.avatar,
-        action,
-        id,
-        source,
-      ],
+      [gid, user.id, user.name, user.avatar, action, id, source],
     )
 
   // ================================================
   // CONNECTED SERVERS
   // ================================================
 
-  const enabled = async gid =>
-    (
-      await all(
-        'SELECT * FROM servers WHERE id=$1 AND active',
-        gid,
-      )
-    )[0]
+  const enabled = async (gid) => (await all('SELECT * FROM servers WHERE id=$1 AND active', gid))[0]
 
   // ================================================
   // DATABASE TRANSACTIONS
@@ -211,8 +180,7 @@ export function store(pool, notify = async () => {}) {
   async function transaction(fn) {
     const conn = await pool.connect()
 
-    const one = async (sql, ...params) =>
-      (await conn.query(sql, params)).rows[0]
+    const one = async (sql, ...params) => (await conn.query(sql, params)).rows[0]
 
     try {
       await conn.query('BEGIN')
@@ -249,9 +217,7 @@ export function store(pool, notify = async () => {}) {
       user.roles || [],
     )
 
-    return tickets.map(
-      ticket => publicTicket(ticket, user),
-    )
+    return tickets.map((ticket) => publicTicket(ticket, user))
   }
 
   // ================================================
@@ -274,11 +240,7 @@ export function store(pool, notify = async () => {}) {
       user.roles || [],
     )
 
-    check(
-      rows.length,
-      'Ticket unavailable.',
-      404,
-    )
+    check(rows.length, 'Ticket unavailable.', 404)
 
     return publicTicket(rows[0], user)
   }
@@ -288,11 +250,7 @@ export function store(pool, notify = async () => {}) {
   // ================================================
 
   async function messages(gid, user, id) {
-    const current = await ticket(
-      gid,
-      user,
-      id,
-    )
+    const current = await ticket(gid, user, id)
 
     return all(
       `SELECT * FROM messages
@@ -339,11 +297,7 @@ export function store(pool, notify = async () => {}) {
   }
 
   async function supportTickets(gid, user) {
-    check(
-      await isSupport(gid, user),
-      'You do not have a support role in this server.',
-      403,
-    )
+    check(await isSupport(gid, user), 'You do not have a support role in this server.', 403)
 
     const rows = await all(
       `SELECT * FROM tickets
@@ -356,9 +310,7 @@ export function store(pool, notify = async () => {}) {
       user.roles || [],
     )
 
-    return rows.map(
-      t => publicTicket(t, user),
-    )
+    return rows.map((t) => publicTicket(t, user))
   }
 
   // ================================================
@@ -379,7 +331,7 @@ export function store(pool, notify = async () => {}) {
     )[0]
   }
 
-  const panels = gid =>
+  const panels = (gid) =>
     all(
       `SELECT * FROM panels
        WHERE guild=$1
@@ -400,11 +352,7 @@ export function store(pool, notify = async () => {}) {
         p.guild,
       )
 
-      check(
-        live,
-        'Server disconnected.',
-        409,
-      )
+      check(live, 'Server disconnected.', 409)
 
       await one(
         `INSERT INTO panels(
@@ -443,12 +391,7 @@ export function store(pool, notify = async () => {}) {
         p.guild,
         user,
 
-        'Published panel in #' +
-          p.channel +
-          ' · Support ' +
-          p.support_role +
-          ' · Usage ' +
-          p.usage_role,
+        'Published panel in #' + p.channel + ' · Support ' + p.support_role + ' · Usage ' + p.usage_role,
 
         source,
         null,
@@ -477,20 +420,9 @@ export function store(pool, notify = async () => {}) {
         id,
       )
 
-      check(
-        p,
-        'Panel is no longer active.',
-        404,
-      )
+      check(p, 'Panel is no longer active.', 404)
 
-      await event(
-        gid,
-        user,
-        'Disabled panel in #' + p.channel,
-        'Website',
-        null,
-        conn,
-      )
+      await event(gid, user, 'Disabled panel in #' + p.channel, 'Website', null, conn)
 
       return p
     })
@@ -499,6 +431,8 @@ export function store(pool, notify = async () => {}) {
   // ================================================
   // DISCONNECT SERVER
   // ================================================
+
+  const plans = planStore(pool, transaction, event, env)
 
   async function disconnect(gid) {
     await transaction(async (one, conn) => {
@@ -518,32 +452,20 @@ export function store(pool, notify = async () => {}) {
         gid,
       )
 
-      await event(
-        gid,
-        { name: 'Ticketly' },
-        'Bot removed',
-        'Bot',
-        null,
-        conn,
-      )
+      await event(gid, { name: 'Ticketly' }, 'Bot removed', 'Bot', null, conn)
     })
+    plans.invalidate(gid)
   }
 
   // ================================================
   // TICKET AND SERVER ACTIONS
   // ================================================
 
-  async function act(
-    gid,
-    user,
-    action,
-    body = {},
-    source = 'Website',
-    panelContext = null,
-  ) {
+  async function act(gid, user, action, body = {}, source = 'Website', panelContext = null) {
     let id = null
     let label
     let channel
+    let receipt
 
     await transaction(async (one, conn) => {
       // ============================================
@@ -552,8 +474,7 @@ export function store(pool, notify = async () => {}) {
 
       if (action === 'connect') {
         check(
-          user.manage &&
-          source === 'Discord',
+          user.manage && source === 'Discord',
 
           'Use /link-bot in Discord.',
         )
@@ -569,18 +490,11 @@ export function store(pool, notify = async () => {}) {
           gid,
         )
 
-        check(
-          linked,
-          'Already linked.',
-          409,
-        )
+        check(linked, 'Already linked.', 409)
 
         label = 'Connected server'
       } else {
-        const lock =
-          ['open', 'settings'].includes(action)
-            ? 'FOR UPDATE'
-            : 'FOR SHARE'
+        const lock = ['open', 'settings'].includes(action) ? 'FOR UPDATE' : 'FOR SHARE'
 
         const server = await one(
           `SELECT * FROM servers
@@ -589,11 +503,7 @@ export function store(pool, notify = async () => {}) {
           gid,
         )
 
-        check(
-          server,
-          'Connect this server first.',
-          409,
-        )
+        check(server, 'Connect this server first.', 409)
 
         channel = server.channel
 
@@ -630,23 +540,16 @@ export function store(pool, notify = async () => {}) {
           )
 
           const changed = Object.keys(body)
-            .filter(k => server[k] !== body[k])
+            .filter((k) => server[k] !== body[k])
             .join(', ')
 
-          label =
-            'Updated settings' +
-            (changed ? ' · ' + changed : '')
+          label = 'Updated settings' + (changed ? ' · ' + changed : '')
 
-        // ==========================================
-        // CREATE TICKET
-        // ==========================================
-
+          // ==========================================
+          // CREATE TICKET
+          // ==========================================
         } else if (action === 'open') {
-          check(
-            server.intake,
-            'New tickets are paused for this server.',
-            409,
-          )
+          check(server.intake, 'New tickets are paused for this server.', 409)
 
           let route = server
 
@@ -668,25 +571,16 @@ export function store(pool, notify = async () => {}) {
               panelContext.message,
             )
 
-            check(
-              route,
-              'This panel is no longer available.',
-              409,
-            )
+            check(route, 'This panel is no longer available.', 409)
           }
 
           check(
-            !route.usage_role ||
-            hasRole(user, route.usage_role),
+            !route.usage_role || hasRole(user, route.usage_role),
 
             'You need the configured usage role to open a ticket.',
           )
 
-          check(
-            route.support_role,
-            'A support role must be configured before opening tickets.',
-            409,
-          )
+          check(route.support_role, 'A support role must be configured before opening tickets.', 409)
 
           if (server.open_limit) {
             const result = await one(
@@ -700,31 +594,28 @@ export function store(pool, notify = async () => {}) {
               user.id,
             )
 
-            check(
-              Number(result.n) < server.open_limit,
-              'Your open ticket limit has been reached.',
-              409,
-            )
+            check(Number(result.n) < server.open_limit, 'Your open ticket limit has been reached.', 409)
           }
 
-          const category = clean(
-            body.category,
-            30,
-          )
-
+          const plan = await readPlan(conn, gid)
+          const options = activeSettings(plan.tier, plan.settings)
+          const category = clean(body.category, 30)
           check(
-            [
-              'General',
-              'Technical',
-              'Roles',
-              'Verification',
-              'Moderation',
-              'Other',
-            ].includes(category),
-
+            categories.includes(category) || options.categories?.items.includes(category),
             'Unknown category.',
             400,
           )
+          if (options.cooldown) {
+            const recent = await one(
+              `SELECT 1 FROM tickets WHERE guild=$1 AND owner=$2
+              AND created>now()-($3::int * interval '1 minute') LIMIT 1`,
+              gid,
+              user.id,
+              options.cooldown.minutes,
+            )
+            check(!recent, 'Please wait before opening another ticket.', 429)
+          }
+          receipt = options.welcomeTicket?.message
 
           const created = await one(
             `INSERT INTO tickets(
@@ -756,14 +647,11 @@ export function store(pool, notify = async () => {}) {
 
           id = created.id
 
-          label = panelContext
-            ? 'Opened ticket via panel'
-            : 'Opened ticket'
+          label = panelContext ? 'Opened ticket via panel' : 'Opened ticket'
 
-        // ==========================================
-        // EXISTING TICKET ACTIONS
-        // ==========================================
-
+          // ==========================================
+          // EXISTING TICKET ACTIONS
+          // ==========================================
         } else {
           id = number(body.id)
 
@@ -778,38 +666,22 @@ export function store(pool, notify = async () => {}) {
           )
 
           check(
-            t &&
-            (
-              supports(user, t) ||
-              t.owner === user.id
-            ),
+            t && (supports(user, t) || t.owner === user.id),
 
             'Ticket unavailable.',
             404,
           )
 
-          check(
-            t.status !== 'Closed',
-            'Ticket already closed.',
-            409,
-          )
+          check(t.status !== 'Closed', 'Ticket already closed.', 409)
 
           // ========================================
           // CLAIM TICKET
           // ========================================
 
           if (action === 'claim') {
-            check(
-              supports(user, t),
-              'Only support staff can claim tickets.',
-              403,
-            )
+            check(supports(user, t), 'Only support staff can claim tickets.', 403)
 
-            check(
-              !t.agent_id && !t.agent,
-              'This ticket is already claimed.',
-              409,
-            )
+            check(!t.agent_id && !t.agent, 'This ticket is already claimed.', 409)
 
             await one(
               `UPDATE tickets SET
@@ -825,20 +697,15 @@ export function store(pool, notify = async () => {}) {
 
             label = 'Claimed ticket'
 
-          // ========================================
-          // CLOSE TICKET
-          // ========================================
-
+            // ========================================
+            // CLOSE TICKET
+            // ========================================
           } else if (action === 'close') {
-            check(
-              supports(user, t),
-              'Only support staff can close tickets.',
-              403,
-            )
+            check(supports(user, t), 'Only support staff can close tickets.', 403)
 
             await one(
               `UPDATE tickets
-               SET status='Closed'
+               SET status='Closed',urgent=false
                WHERE id=$1`,
 
               id,
@@ -846,16 +713,11 @@ export function store(pool, notify = async () => {}) {
 
             label = 'Closed ticket'
 
-          // ========================================
-          // REPLY TO TICKET
-          // ========================================
-
+            // ========================================
+            // REPLY TO TICKET
+            // ========================================
           } else {
-            check(
-              action === 'reply',
-              'Unknown action.',
-              400,
-            )
+            check(action === 'reply', 'Unknown action.', 400)
 
             label = 'Replied to ticket'
           }
@@ -865,10 +727,7 @@ export function store(pool, notify = async () => {}) {
         // SAVE MESSAGE
         // ==========================================
 
-        if (
-          action === 'open' ||
-          action === 'reply'
-        ) {
+        if (action === 'open' || action === 'reply') {
           await one(
             `INSERT INTO messages(
               ticket,
@@ -887,39 +746,30 @@ export function store(pool, notify = async () => {}) {
             clean(body.text, 1800),
             source,
           )
+          if (receipt) {
+            await one(
+              `INSERT INTO messages(ticket,author,name,text,source)
+              VALUES($1,'ticketly','Ticketly',$2,'Bot')`,
+              id,
+              receipt,
+            )
+          }
         }
       }
 
-      await event(
-        gid,
-        user,
-        label,
-        source,
-        id,
-        conn,
-      )
+      await event(gid, user, label, source, id, conn)
     })
 
     // ==============================================
     // DISCORD NOTIFICATION
     // ==============================================
 
+    if (action === 'connect') plans.invalidate(gid)
     if (channel && id) {
       try {
-        await notify(
-          gid,
-          channel,
-          label,
-          id,
-        )
+        await notify(gid, channel, label, id)
       } catch {
-        await event(
-          gid,
-          { name: 'Ticketly' },
-          'Notification failed',
-          'Bot',
-          id,
-        ).catch(() => {})
+        await event(gid, { name: 'Ticketly' }, 'Notification failed', 'Bot', id).catch(() => {})
       }
     }
 
@@ -927,11 +777,59 @@ export function store(pool, notify = async () => {}) {
   }
 
   // ================================================
+  // STAFF TICKET TOOLS
+
+  async function applyTool(gid, actor, id, tool, body) {
+    await transaction(async (one, conn) => {
+      const guild = await one('SELECT * FROM servers WHERE id=$1 AND active FOR UPDATE', gid)
+      check(guild, 'Server not linked.')
+      const { tier, settings } = await readPlan(conn, gid)
+      check(activeSettings(tier, settings)[tool], 'Feature disabled.')
+      const t = await one('SELECT * FROM tickets WHERE guild=$1 AND id=$2 FOR UPDATE', gid, id)
+      check(t && supports(actor, t), 'Support staff only.')
+      let label
+      if (tool === 'priority') {
+        check(typeof body?.urgent === 'boolean', 'Choose a priority.', 400)
+        check(t.status !== 'Closed', 'Ticket is closed.', 409)
+        await one('UPDATE tickets SET urgent=$1 WHERE id=$2', body.urgent, id)
+        label = body.urgent ? 'Marked urgent' : 'Cleared priority'
+      } else if (tool === 'notes') {
+        await one(
+          'INSERT INTO ticketly_notes(ticket,author,name,body) VALUES($1,$2,$3,$4)',
+          id,
+          actor.id,
+          actor.name,
+          clean(body?.text, 1500),
+        )
+        label = 'Added a private note'
+      } else {
+        check(tool === 'reopen' && t.status === 'Closed', 'Ticket is not closed.', 409)
+        check(guild.intake, 'Ticket intake is paused.', 409)
+        if (guild.open_limit) {
+          const { n } = await one(
+            "SELECT count(*) AS n FROM tickets WHERE guild=$1 AND owner=$2 AND status!='Closed'",
+            gid,
+            t.owner,
+          )
+          check(Number(n) < guild.open_limit, 'Member ticket limit reached.', 409)
+        }
+        await one(
+          "UPDATE tickets SET status='Open', agent=NULL, agent_id=NULL, urgent=false WHERE id=$1",
+          id,
+        )
+        label = 'Reopened ticket'
+      }
+      await event(gid, actor, label, 'Website', id, conn)
+    })
+  }
+
   // PUBLIC STORE METHODS
   // ================================================
 
   return {
     all,
+    plans,
+    applyTool,
     event,
     enabled,
 

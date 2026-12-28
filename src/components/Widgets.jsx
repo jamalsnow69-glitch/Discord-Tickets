@@ -1,6 +1,4 @@
-import { createAvatar } from '@dicebear/core'
-import * as pixel from '@dicebear/pixel-art'
-import { Ticket, Inbox, Clock3, CircleCheck, ChevronRight, X } from 'lucide-react'
+import { ChevronRight, X } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 
 export function Discord() {
@@ -14,14 +12,12 @@ export function Discord() {
   )
 }
 export function Avatar({ person: p }) {
-  const src =
-    p.avatar ||
-    createAvatar(pixel, {
-      seed: p.name,
-      backgroundColor: ['ffcba0', 'a7c6fc', 'f1a9c3', 'b59bff', '91dfc5'],
-      scale: 90,
-    }).toDataUri()
-  return <img width="28" height="28" className="avatar" src={src} alt="" />
+  if (p.avatar) return <img width="28" height="28" className="avatar" src={p.avatar} alt="" />
+  return (
+    <span aria-hidden="true" className="avatar initials">
+      {(p.name || '?').slice(0, 1).toUpperCase()}
+    </span>
+  )
 }
 export function Logo() {
   return (
@@ -29,7 +25,7 @@ export function Logo() {
       <svg width="36" height="36" viewBox="0 0 40 40" aria-hidden="true">
         <g transform="rotate(-25 20 20)">
           <path
-            fill="#9974ff"
+            fill="#b9adfb"
             d="M3 12a4 4 0 0 1 4-4h26a4 4 0 0 1 4 4v4a4 4 0 0 0 0 8v4a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4v-4a4 4 0 0 0 0-8Z"
           />
           <path stroke="#17141e" strokeWidth="2.6" strokeLinecap="round" d="M25 12v2m0 5v2m0 5v2" />
@@ -76,66 +72,27 @@ export function Modal({ title, close, children }) {
 }
 export const statuses = ['All tickets', 'Open', 'In progress', 'Closed']
 export function Status({ status }) {
-  return (
-    <span className={'badge s' + statuses.indexOf(status)}>
-      <i />
-      {status}
-    </span>
-  )
+  return <span className={'badge s' + statuses.indexOf(status)}>{status}</span>
 }
 export function Stats({ rows, select }) {
-  const labels = ['Total tickets', ...statuses.slice(1)]
+  const totals = new Map([[statuses[0], rows.length]])
+  for (const { status } of rows) {
+    totals.set(status, (totals.get(status) || 0) + 1)
+  }
+
   return (
-    <section className="stats">
-      {[Ticket, Inbox, Clock3, CircleCheck].map((Icon, i) => {
-        const group = rows.filter((t) => !i || t.status === labels[i])
-        const days = Array(14).fill(0)
-        for (const t of group) {
-          const d = Math.floor((Date.now() - Date.parse(t.created)) / 86400000)
-          if (d >= 0 && d < 14) days[13 - d]++
-        }
-        const points = days.map((n, j) => [j * 8, 34 - (29 * n) / Math.max(...days, 1)])
-        const line =
-          'M' +
-          points
-            .map(([x, y], j) =>
-              j
-                ? ' C' + (x - 4) + ' ' + points[j - 1][1] + ' ' + (x - 4) + ' ' + y + ' ' + x + ' ' + y
-                : x + ' ' + y,
-            )
-            .join('')
-        return (
-          <button key={i} className={'stat s' + i} onClick={() => select(statuses[i])}>
-            <span className="row">
-              <span className="tile">
-                <Icon size={18} />
-              </span>
-              {labels[i]}
-            </span>
-            <strong>{group.length.toLocaleString()}</strong>
-            <svg className="spark" viewBox="0 0 104 40" preserveAspectRatio="none" aria-hidden="true">
-              <title>Created per day, last 14 days</title>
-              <defs>
-                <linearGradient id={'a' + i} x2="0" y2="1">
-                  <stop stopColor="currentColor" stopOpacity=".32" />
-                  <stop offset="1" stopColor="currentColor" stopOpacity="0" />
-                </linearGradient>
-              </defs>
-              <path d={line + ' V40 H0Z'} fill={'url(#a' + i + ')'} />
-              <path
-                d={line}
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                vectorEffect="non-scaling-stroke"
-              />
-            </svg>
-          </button>
-        )
-      })}
+    <section className="ticketTotals">
+      <h2>Tickets by status</h2>
+      {statuses.map((status) => (
+        <button key={status} type="button" onClick={() => select(status)}>
+          {status}
+          <strong>{(totals.get(status) || 0).toLocaleString()}</strong>
+        </button>
+      ))}
     </section>
   )
 }
+
 export function Tickets({ rows, open }) {
   return (
     <div className="scroll">
@@ -152,7 +109,10 @@ export function Tickets({ rows, open }) {
             <tr key={t.id} onClick={() => open(t.id)}>
               <td>#{t.id}</td>
               <td>
-                <button className="subject">{t.subject}</button>
+                <button className="subject" title={t.subject}>
+                  {t.urgent && <span className="urgent">Urgent </span>}
+                  {t.subject}
+                </button>
               </td>
               <td>
                 <span className="row">

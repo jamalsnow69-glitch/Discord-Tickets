@@ -35,7 +35,7 @@ export default function Servers({ connected, me, busy, refresh, requested }) {
             : 'Add the bot, then link your server with a private code.'}
         </p>
         {connected ? (
-          <a className="btn primary" href="/#servers">
+          <a className="btn" href="/#servers">
             <Plus size={18} />
             Connect server
           </a>
@@ -97,11 +97,11 @@ export default function Servers({ connected, me, busy, refresh, requested }) {
           </select>
         </div>
         {items.map((g) => (
-          <div key={g.id} className={'serverRow' + (g.connected && g.admin ? ' linkedRow' : '')}>
+          <div key={g.id} className={'serverRow' + (g.connected ? ' linkedRow' : '')}>
             <ServerIcon guild={g} />
             <div className="serverName">
               <h3>
-                {g.connected && g.admin ? (
+                {g.connected ? (
                   <a className="serverTitle" href={deskURL(g.id, g.manage ? 'settings' : 'overview')}>
                     {g.name}
                   </a>
@@ -111,27 +111,17 @@ export default function Servers({ connected, me, busy, refresh, requested }) {
               </h3>
               <small>{g.manage ? 'Server manager' : 'Member'}</small>
             </div>
-            <span
-              className={'badge ' + (g.connected && g.admin ? 's3' : g.bot && !g.admin ? 's2' : 's0')}
-            >
-              {g.connected && g.admin
-                ? 'Connected'
-                : g.bot && !g.admin
-                  ? 'Needs Administrator'
-                  : g.bot
-                    ? 'Bot installed'
-                    : g.connected
-                      ? 'Bot unavailable'
-                      : 'Not connected'}
-            </span>
             <div className="row control">
-              {!me.online ? (
-                <small>Bot offline</small>
-              ) : g.connected && g.admin ? (
+              {g.connected ? (
                 <>
                   {g.manage && (
+                    <a className="link" href={deskURL(g.id, 'subscriptions')}>
+                      Subscription
+                    </a>
+                  )}
+                  {g.manage && (
                     <a
-                      className="btn primary"
+                      className="btn"
                       href={deskURL(g.id, 'settings')}
                       aria-label={'Configure ' + g.name}
                     >
@@ -139,7 +129,7 @@ export default function Servers({ connected, me, busy, refresh, requested }) {
                       Configure
                     </a>
                   )}
-                  <a className="btn" href={deskURL(g.id)}>
+                  <a className="btn primary" href={deskURL(g.id)}>
                     Open inbox
                   </a>
                 </>
@@ -148,7 +138,7 @@ export default function Servers({ connected, me, busy, refresh, requested }) {
               ) : !g.admin ? (
                 <a className="btn" target="_blank" rel="noreferrer" href={g.invite}>
                   <ExternalLink size={16} />
-                  {g.bot ? 'Update access' : 'Add bot'}
+                  Add bot
                 </a>
               ) : (
                 <small>

@@ -1,30 +1,21 @@
-import {
-  linkCommands,
-  handleLink,
-  clearGuildLinks,
-} from './linking.js'
+import { attachAutomation } from './automation.js'
+import { activeSettings } from '../shared/features.js'
+import { intentFlags } from './plans.js'
+import { linkCommands, handleLink, clearGuildLinks } from './linking.js'
 
 import {
   Client,
   GatewayIntentBits,
+  Partials,
   MessageFlags,
   ActionRowBuilder,
   ButtonBuilder,
   ButtonStyle,
 } from 'discord.js'
 
-import {
-  check,
-  validChannel,
-  hasAdmin,
-  actorFor,
-} from './access.js'
+import { check, validChannel, hasAdmin, actorFor } from './access.js'
 
-import {
-  panelCommand,
-  publishPanel,
-  handlePanel,
-} from './panels.js'
+import { panelCommand, publishPanel, handlePanel } from './panels.js'
 
 export { validChannel } from './access.js'
 
@@ -32,8 +23,16 @@ export { validChannel } from './access.js'
 // DISCORD CLIENT
 // ==================================================
 
+const flags = intentFlags(process.env)
 export const client = new Client({
-  intents: [GatewayIntentBits.Guilds],
+  intents: [
+    GatewayIntentBits.Guilds,
+    GatewayIntentBits.GuildMessages,
+    GatewayIntentBits.GuildModeration,
+    ...(flags.content ? [GatewayIntentBits.MessageContent] : []),
+    ...(flags.members ? [GatewayIntentBits.GuildMembers] : []),
+  ],
+  partials: [Partials.GuildMember, Partials.Message],
 })
 
 const service = {
@@ -45,17 +44,11 @@ const service = {
 // ==================================================
 
 export function threadURL(gid, id, url = process.env.APP_URL) {
-  return new URL(
-    `/server/${gid}/thread/${id}`,
-    url,
-  ).href
+  return new URL(`/server/${gid}/thread/${id}`, url).href
 }
 
 export function workspaceURL(gid, url = process.env.APP_URL) {
-  return new URL(
-    `/server/${gid}/tickets`,
-    url,
-  ).href
+  return new URL(`/server/${gid}/tickets`, url).href
 }
 
 export function accessURL(url = process.env.APP_URL) {
@@ -109,6 +102,9 @@ export const commands = [
 
   panelCommand,
 
+  { name: 'rank', description: 'Check your level and XP in this server' },
+  { name: 'leaderboard', description: 'Show the ten highest XP scores in this server' },
+
   {
     name: 'ticket',
     description: 'Open a private support ticket',
@@ -159,10 +155,7 @@ export const commands = [
 // GUILD LOOKUP
 // ==================================================
 
-export const guildFor = (id) =>
-  client.isReady()
-    ? client.guilds.cache.get(id)
-    : null
+export const guildFor = (id) => (client.isReady() ? client.guilds.cache.get(id) : null)
 
 // ==================================================
 // DISCORD NOTIFICATIONS
@@ -171,17 +164,12 @@ export const guildFor = (id) =>
 export async function notify(gid, channel, label, id) {
   const c = guildFor(gid)?.channels.cache.get(channel)
 
-  check(
-    validChannel(c),
-    'The configured ticket log channel is unavailable.',
-  )
+  check(validChannel(c), 'The configured ticket log channel is unavailable.')
 
   await c.send({
     content: `${label} #${id}`,
 
-    components: [
-      threadButton(gid, id, process.env.APP_URL),
-    ],
+    components: [threadButton(gid, id, process.env.APP_URL)],
 
     allowedMentions: {
       parse: [],
@@ -194,11 +182,7 @@ export async function notify(gid, channel, label, id) {
 // ==================================================
 
 export async function handleCommand(i, store, url) {
-  if (
-    !i.isChatInputCommand() ||
-    !i.inCachedGuild() ||
-    !commands.some(c => c.name === i.commandName)
-  ) {
+  if (!i.isChatInputCommand() || !i.inCachedGuild() || !commands.some((c) => c.name === i.commandName)) {
     return
   }
 
@@ -218,40 +202,37 @@ export async function handleCommand(i, store, url) {
       flags: MessageFlags.Ephemeral,
     })
 
-    check(
-      hasAdmin(i.guild),
-      'Grant Ticketly Administrator (8) before using commands.',
-    )
+    check(hasAdmin(i.guild), 'Grant Ticketly Administrator (8) before using commands.')
 
     // ==============================================
     // SERVER LINKING
     // ==============================================
 
-    if (
-      i.commandName === 'get-key' ||
-      i.commandName === 'link-bot'
-    ) {
-      return await handleLink(
-        i,
-        store,
-        user,
-        url,
-      )
+    if (i.commandName === 'get-key' || i.commandName === 'link-bot') {
+      return await handleLink(i, store, user, url)
     }
 
-    check(
-      await store.enabled(gid),
-      'Ask a manager to run /get-key, then /link-bot.',
-    )
+    check(await store.enabled(gid), 'Ask a manager to run /get-key, then /link-bot.')
 
-    const {
-      options,
-      commandName: command,
-    } = i
+    const { options, commandName: command } = i
 
     // ==============================================
     // PANEL PUBLISHING
     // ==============================================
+
+    if (command === 'rank' || command === 'leaderboard') {
+      const plan = await store.plans.read(gid)
+      const modules = activeSettings(plan.tier, plan.settings)
+      const top = command === 'leaderboard'
+      check(top ? modules.leaderboard : modules.leveling, 'This feature is not enabled on this server.')
+      const scores = await store.plans.scores(gid, top ? null : user.id)
+      const score = (points) => 'Level ' + Math.floor(Number(points) / 100) + ' · ' + points + ' XP'
+      const content = top
+        ? scores.map((r, j) => j + 1 + '. ' + r.name + ' · ' + score(r.points)).join('\n') ||
+          'No XP yet.'
+        : score(scores[0]?.points || 0)
+      return i.editReply({ content, allowedMentions: { parse: [] } })
+    }
 
     if (command === 'panel') {
       const result = await publishPanel({
@@ -262,28 +243,16 @@ export async function handleCommand(i, store, url) {
         source: 'Discord',
 
         input: {
-          channel: options.getChannel(
-            'channel',
-            true,
-          ).id,
+          channel: options.getChannel('channel', true).id,
 
-          support_role: options.getRole(
-            'support_role',
-            true,
-          ).id,
+          support_role: options.getRole('support_role', true).id,
 
-          usage_role: options.getRole(
-            'usage_role',
-            true,
-          ).id,
+          usage_role: options.getRole('usage_role', true).id,
         },
       })
 
       return await i.editReply({
-        content:
-          'Published your ticket panel. <' +
-          result.url +
-          '>',
+        content: 'Published your ticket panel. <' + result.url + '>',
 
         allowedMentions: {
           parse: [],
@@ -303,9 +272,7 @@ export async function handleCommand(i, store, url) {
       const output =
         rows
           .slice(0, 10)
-          .map(t =>
-            `#${t.id} · ${t.status} · ${t.subject}`
-          )
+          .map((t) => `#${t.id} · ${t.status} · ${t.subject}`)
           .join('\n') || 'No tickets yet.'
 
       const components = []
@@ -358,12 +325,9 @@ export async function handleCommand(i, store, url) {
 
       return await i.editReply({
         content:
-          `**Ticket #${id}**\n\n` +
-          'Click the button below to open your private ticket chatroom.',
+          `**Ticket #${id}**\n\n` + 'Click the button below to open your private ticket chatroom.',
 
-        components: [
-          threadButton(gid, id, url),
-        ],
+        components: [threadButton(gid, id, url)],
 
         allowedMentions: {
           parse: [],
@@ -379,9 +343,7 @@ export async function handleCommand(i, store, url) {
       gid,
       user,
 
-      command === 'ticket'
-        ? 'open'
-        : command,
+      command === 'ticket' ? 'open' : command,
 
       {
         id,
@@ -395,11 +357,7 @@ export async function handleCommand(i, store, url) {
 
     const resolvedId = result.id ?? id
 
-    check(
-      resolvedId,
-      'Could not resolve the ticket number.',
-      500,
-    )
+    check(resolvedId, 'Could not resolve the ticket number.', 500)
 
     let output
 
@@ -412,60 +370,49 @@ export async function handleCommand(i, store, url) {
         break
 
       case 'reply':
-        output =
-          `**Message sent to ticket #${resolvedId}.**`
+        output = `**Message sent to ticket #${resolvedId}.**`
         break
 
       case 'claim':
-        output =
-          `**You claimed ticket #${resolvedId}.**\n\n` +
-          'You can now assist the ticket creator.'
+        output = `**You claimed ticket #${resolvedId}.**\n\n` + 'You can now assist the ticket creator.'
         break
 
       case 'close':
-        output =
-          `**Ticket #${resolvedId} closed.**`
+        output = `**Ticket #${resolvedId} closed.**`
         break
 
       default:
-        output =
-          `Saved ticket #${resolvedId}.`
+        output = `Saved ticket #${resolvedId}.`
     }
 
     return await i.editReply({
       content: output,
 
-      components: [
-        threadButton(gid, resolvedId, url),
-      ],
+      components: [threadButton(gid, resolvedId, url)],
 
       allowedMentions: {
         parse: [],
       },
     })
-
   } catch (e) {
-    await store.event(
-      gid,
-      user,
-      'Command failed · ' + i.commandName,
-      'Discord',
-    ).catch(() => {})
+    await store.event(gid, user, 'Command failed · ' + i.commandName, 'Discord').catch(() => {})
 
-    const message = e.publicStatus
-      ? e.message
-      : 'Could not complete that action. Please try again.'
+    const message = e.publicStatus ? e.message : 'Could not complete that action. Please try again.'
 
     if (i.deferred || i.replied) {
-      await i.editReply({
-        content: message,
-        components: [],
-      }).catch(() => {})
+      await i
+        .editReply({
+          content: message,
+          components: [],
+        })
+        .catch(() => {})
     } else {
-      await i.reply({
-        content: message,
-        flags: MessageFlags.Ephemeral,
-      }).catch(() => {})
+      await i
+        .reply({
+          content: message,
+          flags: MessageFlags.Ephemeral,
+        })
+        .catch(() => {})
     }
   }
 }
@@ -476,9 +423,7 @@ export async function handleCommand(i, store, url) {
 
 export function startBot(db, env) {
   const report = () => {
-    console.error(
-      'Discord event failed. Check the bot configuration.',
-    )
+    console.error('Discord event failed. Check the bot configuration.')
   }
 
   const register = async (g) => {
@@ -486,9 +431,7 @@ export function startBot(db, env) {
       const existing = await g.commands.fetch()
 
       for (const spec of commands) {
-        const prev = existing.find(
-          c => c.name === spec.name,
-        )
+        const prev = existing.find((c) => c.name === spec.name)
 
         if (!prev) {
           await g.commands.create(spec)
@@ -497,12 +440,7 @@ export function startBot(db, env) {
         }
       }
     } catch {
-      await db.event(
-        g.id,
-        service,
-        'Command registration failed',
-        'Bot',
-      ).catch(report)
+      await db.event(g.id, service, 'Command registration failed', 'Bot').catch(report)
     }
   }
 
@@ -511,6 +449,7 @@ export function startBot(db, env) {
   // ================================================
 
   client.on('error', report)
+  attachAutomation(client, db, report)
 
   // ================================================
   // BOT READY
@@ -518,14 +457,11 @@ export function startBot(db, env) {
 
   client.once('clientReady', async () => {
     if (client.user.id !== env.DISCORD_CLIENT_ID) {
-      console.error(
-        'Discord application ID and bot token mismatch.',
-      )
+      console.error('Discord application ID and bot token mismatch.')
 
       return client.destroy()
     }
 
-    console.log('Discord bot online')
     console.log('Ticketly website:', env.APP_URL)
 
     for (const g of client.guilds.cache.values()) {
@@ -538,12 +474,7 @@ export function startBot(db, env) {
   // ================================================
 
   client.on('guildCreate', (g) => {
-    db.event(
-      g.id,
-      service,
-      'Bot installed',
-      'Bot',
-    ).catch(report)
+    db.event(g.id, service, 'Bot installed', 'Bot').catch(report)
 
     register(g).catch(report)
   })
@@ -554,6 +485,7 @@ export function startBot(db, env) {
 
   client.on('guildDelete', (g) => {
     clearGuildLinks(g.id)
+    db.plans.invalidate(g.id)
 
     db.disconnect(g.id).catch(report)
   })
@@ -563,9 +495,7 @@ export function startBot(db, env) {
   // ================================================
 
   client.on('interactionCreate', (i) => {
-    const run = i.isChatInputCommand()
-      ? handleCommand
-      : handlePanel
+    const run = i.isChatInputCommand() ? handleCommand : handlePanel
 
     run(i, db, env.APP_URL).catch(report)
   })

@@ -2,10 +2,24 @@ import { useEffect, useRef } from 'react'
 import { Plus, Send, ShieldCheck } from 'lucide-react'
 import { Modal, Status, Avatar, ago } from './Widgets'
 import { fields } from '../api'
-const categories = ['General', 'Technical', 'Roles', 'Verification', 'Moderation', 'Other']
+import { categories } from '../../shared/features'
+import TicketTools from './TicketTools'
 
-export default function TicketDialog({ id, ticket, messages, close, act, busy, error }) {
+export default function TicketDialog({
+  id,
+  ticket,
+  messages,
+  close,
+  act,
+  busy,
+  error,
+  guildId,
+  updated,
+  tools = {},
+  extraCategories = [],
+}) {
   const box = useRef()
+  const reply = useRef()
   useEffect(() => {
     if (box.current) box.current.scrollTop = box.current.scrollHeight
   }, [messages.length])
@@ -30,7 +44,7 @@ export default function TicketDialog({ id, ticket, messages, close, act, busy, e
           <label>
             Category
             <select name="category">
-              {categories.map((c) => (
+              {[...categories, ...extraCategories].map((c) => (
                 <option key={c}>{c}</option>
               ))}
             </select>
@@ -51,7 +65,7 @@ export default function TicketDialog({ id, ticket, messages, close, act, busy, e
           </button>
         </form>
       ) : !ticket ? (
-        <p>Ticket unavailable.</p>
+        <p role="status">Loading ticket…</p>
       ) : (
         <div className="stack">
           <div className="between">
@@ -62,6 +76,7 @@ export default function TicketDialog({ id, ticket, messages, close, act, busy, e
             {ticket.category} · {ticket.agent ? 'Claimed by ' + ticket.agent : 'Unassigned'}{' '}
             {ticket.panel_id ? ' · Discord panel' : ''}
           </small>
+          {ticket.staff && <TicketTools {...{ guildId, ticket, tools, updated }} />}
           <div className="messages" ref={box}>
             {!messages.length && <p>Loading conversation…</p>}
             {messages.map((m) => (
@@ -84,7 +99,38 @@ export default function TicketDialog({ id, ticket, messages, close, act, busy, e
                 act('reply', fields(e.currentTarget), e.currentTarget)
               }}
             >
+              {ticket.staff && tools.templates?.length > 0 && (
+                <select
+                  aria-label="Saved replies"
+                  defaultValue=""
+                  onChange={(e) => {
+                    const field = reply.current
+                    const room =
+                      field.maxLength - field.value.length + field.selectionEnd - field.selectionStart
+                    if (room < e.target.value.length) {
+                      field.setCustomValidity(
+                        'There is not enough room for this reply. Shorten your draft first.',
+                      )
+                      field.reportValidity()
+                      field.setCustomValidity('')
+                    } else
+                      field.setRangeText(e.target.value, field.selectionStart, field.selectionEnd, 'end')
+                    e.target.value = ''
+                    field.focus()
+                  }}
+                >
+                  <option value="" disabled>
+                    Insert saved reply…
+                  </option>
+                  {tools.templates.map((text, i) => (
+                    <option key={i} value={text}>
+                      {text.slice(0, 90)}
+                    </option>
+                  ))}
+                </select>
+              )}
               <textarea
+                ref={reply}
                 name="text"
                 rows={3}
                 maxLength={1800}
@@ -99,15 +145,17 @@ export default function TicketDialog({ id, ticket, messages, close, act, busy, e
                     Claim
                   </button>
                 )}
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => {
-                    if (confirm('Close this ticket? Replies will be disabled.')) act('close')
-                  }}
-                >
-                  Close ticket
-                </button>
+                {ticket.canClose && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => {
+                      if (confirm('Close this ticket? Replies will be disabled.')) act('close')
+                    }}
+                  >
+                    Close ticket
+                  </button>
+                )}
                 <button className="primary" disabled={busy}>
                   <Send />
                   Reply
